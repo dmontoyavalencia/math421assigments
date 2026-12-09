@@ -1,0 +1,187 @@
+---
+title: "Soccer and the ER"
+author: "Daniel Montoya Valencia"
+format:
+  dashboard:
+    theme: cosmo
+    embed-resources: true
+    scrolling: true
+    css: dashboard.css
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: dashboard-setup
+#| include: false
+library(tidyverse)
+library(lubridate)
+library(plotly)
+library(DT)
+data_dir <- "data"
+source("R/settings.R")
+topic <- read_rds("data/topic.rds")
+products <- read_csv("data/products.csv", col_types = cols(.default = "c"))
+source("R/soccer_analysis.R")
+
+# Reuse the notebook's plots. Set the title in the card so it stays readable.
+interactive_plot <- function(p) {
+  p <- p + labs(title = NULL, caption = NULL)
+  ggplotly(p, tooltip = c("x", "y", "fill")) %>%
+    layout(margin = list(l = 70, r = 35, b = 160, t = 30),
+           font = list(size = 12),
+           legend = list(orientation = "v", x = 0, y = -.25,
+                         font = list(size = 11))) %>%
+    config(displaylogo = FALSE, responsive = TRUE)
+}
+```
+
+# {.sidebar}
+
+## Soccer-related ER visits, 2019-2025
+
+- About **`r fmt_n(average_annual_estimate)` estimated ER visits per year**.
+- **`r fmt_pct(male_percent)`** of estimated visits have a male patient recorded.
+- **`r top_diagnoses$diagnosis[1]`** is the leading primary diagnosis (**`r fmt_pct(top_diagnoses$percent[1])`**).
+- **`r as.character(peak_month$month)`** has the highest average monthly total.
+- **`r fmt_pct(admission_percent)`** of estimated visits with known yes/no outcomes end in admission, transfer, or observation.
+
+These are national point estimates from sampled ER visits involving soccer
+activity, apparel, or equipment (code **1267**). They do not measure injury risk
+per player. Small subgroups are imprecise, and no confidence intervals are shown.
+
+**Hover over a plot** for values. Use the pages above for comparisons.
+
+[Notebook](../final_project.html) · [Presentation](soccer_slides.html)
+
+[Source: CPSC NEISS](https://www.cpsc.gov/Research--Statistics/NEISS-Injury-Data)
+
+# Overview
+
+## Row {height=180}
+
+```{r}
+#| content: valuebox
+#| title: "Estimated ER visits, all 7 years"
+list(color = "primary", value = fmt_n(total_estimate))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Observed NEISS cases"
+list(color = "secondary", value = fmt_n(nrow(topic)))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Admitted, transferred, or observed"
+list(color = "success", value = fmt_pct(admission_percent))
+```
+
+## Row {height=560}
+
+### `r gsub("\n", " ", p20$labels$title)`
+
+```{r}
+#| label: dashboard-trend
+#| title: "Estimated soccer ER visits by year"
+interactive_plot(p20)
+```
+
+Source: CPSC NEISS, 2019-2025. Sum of case weights for each year.
+The close estimates for 2024 and 2025 do not establish a significant difference.
+
+### `r gsub("\n", " ", p21$labels$title)`
+
+```{r}
+#| label: dashboard-season
+#| title: "Average monthly soccer ER visits"
+interactive_plot(p21 + labs(y = "Average ER visits per year"))
+```
+
+Source: CPSC NEISS, 2019-2025. Each month's seven-year weighted total divided by seven.
+
+# Who visits
+
+## Row {height=660}
+
+### Ages `r leading_age_bin$age_bin`-`r leading_age_bin$age_bin + 4` have the largest five-year age-bin total
+
+```{r}
+#| label: dashboard-age
+#| title: "Age distributions by recorded sex"
+interactive_plot(p22)
+```
+
+Source: CPSC NEISS, 2019-2025. Weighted histograms. Known age and Male/Female records only.
+
+### `r top_diagnoses$diagnosis[1]` leads overall, with a different diagnosis mix by age
+
+```{r}
+#| label: dashboard-diagnosis
+#| title: "Diagnosis mix within each age group"
+interactive_plot(p24)
+```
+
+Source: CPSC NEISS, 2019-2025. Within-age shares of estimated ER visits.
+The top five diagnoses are selected using weighted totals across all ages.
+
+## Row {height=360}
+
+### Top five primary diagnoses
+
+```{r}
+#| label: dashboard-diagnosis-table
+#| title: "Top five primary diagnoses"
+top_diagnoses %>%
+  mutate(estimate = round(estimate), percent = round(percent, 1)) %>%
+  rename(Diagnosis = diagnosis, `Sampled cases` = cases,
+         `Estimated ER visits` = estimate, `Share (%)` = percent) %>%
+  datatable(rownames = FALSE, options = list(dom = "t", paging = FALSE,
+                                             scrollX = TRUE))
+```
+
+Source: CPSC NEISS, 2019-2025. Shares use all soccer visits as their denominator.
+
+# Outcomes and locations
+
+## Row {height=620}
+
+### The `r leading_admission_age$age_group` age group has the highest pooled admission share
+
+```{r}
+#| label: dashboard-admission
+#| title: "Admission share by age and recorded sex"
+interactive_plot(p25)
+```
+
+Source: CPSC NEISS, 2019-2025. The denominator includes released, transferred,
+admitted, and observed visits. Male/Female records with known age group only.
+Small groups are imprecise. Case counts are shown in Notebook Question 25.
+
+### `r leading_location$location` is the most common recorded place
+
+```{r}
+#| label: dashboard-location
+#| title: "Place of injury by recorded sex"
+interactive_plot(p26 + scale_y_continuous(breaks = c(0, 300000, 600000),
+                                         labels = c("0", "300k", "600k")))
+```
+
+Source: CPSC NEISS, 2019-2025. Weighted totals. Missing place remains visible.
+Male/Female records only. Totals do not measure rates per player.
+
+## Row {height=200}
+
+### What admission means here
+
+The admission value box uses **`r fmt_pct(admission_percent)`** from Notebook
+Question 18. It includes transfer, admission, and observation (codes 2, 4, and 5).
+Treated-and-released visits (code 1) are the other outcome. Left-without-being-seen,
+fatality, and unrecorded outcomes are outside this percentage's denominator.
+
+The national-estimate value box matches **`r fmt_n(total_estimate)`** in
+Notebook Question 13. Both use the same `topic.rds` file. All figures are point
+estimates and do not establish a causal effect of age, sex, place, or product.

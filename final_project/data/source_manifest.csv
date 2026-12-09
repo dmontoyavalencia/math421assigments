@@ -1,0 +1,8 @@
+year,url,bytes,sha256,download_date
+2019,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2019/neiss2019.tsv,64194067,c0db17093ad653cab8b0a17030f69b975675d96bd91c07e11b9cbeb1eeb33349,2026-12-09
+2020,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2020/neiss2020.tsv,58214761,3ac249c2be3fef79e02e164c390218246f7e5eba3664716908d06e70337ab26b,2026-12-09
+2021,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2021/neiss2021.tsv,66061643,f11e98263980e9e60759edd55150d971932762b2be81735269f2a8e425703977,2026-12-09
+2022,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2022/neiss2022.tsv,64147025,0787170deac5a9f03baf00652a1ecb038160276f1c62e2a58088936db6f2c571,2026-12-09
+2023,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2023/neiss2023.tsv,66356308,d913b5c107e68ed1c9698cf6ccf3e3b1d87e775857ac18f8ef8dbaf9316b1b5e,2026-12-09
+2024,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2024/neiss2024.tsv,76702579,2583a8d6b1f65525109c0dff9bff1c9dba930697b7e5e10094eee390f1b50dde,2026-12-09
+2025,https://www.cpsc.gov/cgibin/NEISSQuery/Data/Archived%20Data/2025/neiss2025.tsv,85850399,eb649902a672228f8b3f7eddff9fd31fc6de6a549308757e39c1a936ced702a8,2026-12-09

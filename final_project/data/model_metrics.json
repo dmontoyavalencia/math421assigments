@@ -1,0 +1,38 @@
+{
+  "best_depth": 2,
+  "metrics": [
+    {
+      "measure": "Always-no test accuracy",
+      "value": 0.969
+    },
+    {
+      "measure": "Tree test accuracy",
+      "value": 0.7236
+    },
+    {
+      "measure": "Sensitivity for yes",
+      "value": 0.7471
+    },
+    {
+      "measure": "Specificity for no",
+      "value": 0.7228
+    },
+    {
+      "measure": "Precision for yes",
+      "value": 0.0793
+    },
+    {
+      "measure": "Balanced accuracy",
+      "value": 0.7349
+    }
+  ],
+  "confusion": [
+    [9654, 108],
+    [3702, 319]
+  ],
+  "found": 319,
+  "admitted_test": 427,
+  "training": 32164,
+  "testing": 13783,
+  "unknown_age_removed": 1
+}

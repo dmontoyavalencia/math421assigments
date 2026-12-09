@@ -1,0 +1,289 @@
+---
+title: "Soccer and the ER"
+subtitle: "U.S. emergency-room visits, 2019-2025"
+author: "Daniel Montoya Valencia"
+date: "December 14, 2026"
+format:
+  revealjs:
+    theme: simple
+    css: slides.css
+    width: 1280
+    height: 720
+    margin: 0.05
+    center: false
+    slide-number: c/t
+    transition: none
+    controls: true
+    progress: true
+    embed-resources: true
+    footer: "MATH 421 Final Project"
+execute:
+  enabled: false
+---
+
+## One sampled visit can represent many U.S. visits
+
+NEISS collects ER records from a sample of about 100 hospitals.
+
+**One row represents one sampled ER visit.** Its weight tells us how many
+U.S. visits it represents.
+
+For example, one case with a weight of 50 represents about 50 visits.
+I add the weights to estimate national totals.
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. Explain the difference between counting rows and adding weights.
+- The number 50 is an illustration, not a result from this project.
+
+**Sources**
+
+- CPSC NEISS coding manual, January 2025, About NEISS.
+- Notebook Part 1, Questions 1-7.
+:::
+
+
+## Soccer code 1267 defines the topic
+
+
+I focused on soccer to compare ER visits across ages and seasons.
+
+I selected code **1267** from **any of the three product columns** for each year.
+
+The result contains **46,611 sampled visits**. Their weights
+represent about **1,336,406 U.S. ER visits** across the seven years.
+
+**1,425 cases** end in admission, transfer, or observation,
+which exceeds the project's minimum of 200.
+
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. Personalize the first sentence with your reason for choosing soccer.
+- State that the code includes activity, apparel, and equipment.
+
+**Sources**
+
+- CPSC soccer product code 1267 and course products.csv.
+- Notebook Questions 8-13 and the import-audit table.
+
+:::
+
+
+## Estimated visits fell in 2020, then recovered {.plot-slide}
+
+![](plots/20_trend.png){height=430px .slide-plot}
+
+::: {.readout}
+The national estimate falls sharply in 2020, then increases in later years. The estimates for 2024 and 2025 are close. These data do not explain the cause of the changes.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. These are weighted yearly estimates. Do not claim that the graph proves a pandemic effect.
+
+**Sources**
+
+- CPSC NEISS, 2019-2025. Soccer code 1267. Weighted estimates unless noted.
+- Notebook Question 20; saved plot shown without rerunning R code.
+:::
+
+
+## September has the highest monthly average {.plot-slide}
+
+![](plots/21_season.png){height=430px .slide-plot}
+
+::: {.readout}
+September averages about **25,258 estimated ER visits**. Each bar is the seven-year total for that month divided by seven.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. Explain why the denominator is seven rather than twelve.
+
+**Sources**
+
+- CPSC NEISS, 2019-2025. Soccer code 1267. Weighted estimates unless noted.
+- Notebook Question 21; saved plot shown without rerunning R code.
+:::
+
+
+## Ages 10-14 have the largest estimated total {.plot-slide}
+
+![](plots/22_age_sex.png){height=430px .slide-plot}
+
+::: {.readout}
+The largest five-year age bin is **10-14**. Male records account for **72.8%** of the overall estimated visits. These totals do not measure risk per soccer player.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. Histograms use case weights. Explain that differences in participation can affect totals.
+
+**Sources**
+
+- CPSC NEISS, 2019-2025. Soccer code 1267. Weighted estimates unless noted.
+- Notebook Question 22; saved plot shown without rerunning R code.
+:::
+
+
+## The diagnosis mix differs across age groups {.plot-slide}
+
+![](plots/24_diagnosis.png){height=430px .slide-plot}
+
+::: {.readout}
+**Strains and sprains represent 24.3%** of estimated visits overall. Each bar shows the diagnosis mix within its age group and adds to 100%.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. The five diagnoses are selected using weighted totals across all ages. Other diagnoses are combined.
+
+**Sources**
+
+- CPSC NEISS, 2019-2025. Soccer code 1267. Weighted estimates unless noted.
+- Notebook Question 24; saved plot shown without rerunning R code.
+:::
+
+
+## Most known outcomes end in release {.plot-slide}
+
+![](plots/25_admission.png){height=430px .slide-plot}
+
+::: {.readout}
+About **2.7%** of estimated visits with known yes/no outcomes end in admission, transfer, or observation. Small age groups have imprecise percentages.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 50 seconds. The denominator includes outcome codes 1, 2, 4, and 5. It excludes left-without-being-seen, fatality, and missing outcomes.
+
+**Sources**
+
+- CPSC NEISS, 2019-2025. Soccer code 1267. Weighted estimates unless noted.
+- Notebook Question 25; saved plot shown without rerunning R code.
+:::
+
+
+## The tree finds admissions but flags many releases
+
+
+<table class="model-table">
+<thead><tr><th>Tree prediction</th><th>Actually released</th><th>Actually admitted*</th></tr></thead>
+<tbody><tr><td>Release</td><td>9,654</td><td>108</td></tr>
+<tr><td>Admission*</td><td>3,702</td><td>319</td></tr></tbody>
+</table>
+
+::: {.readout}
+The tree finds **319 of 427 admitted cases**, or
+**74.7%**. Its accuracy is
+**72.4%**, compared with
+**96.9%** for always predicting release.
+Most admission predictions are false positives.
+:::
+
+<p class="small-note">*Includes transfer and observation. Counts and model scores are unweighted testing-case results.</p>
+
+
+::: {.notes}
+**Notes**
+
+- About 60 seconds. Training uses 70% of cases with known outcomes and age.
+- Five-fold cross-validation chooses depth 2. Downsampling happens within training.
+- Explain false positives (3,702) and false negatives (108).
+- The model's node shares describe balanced training data, not population probabilities.
+
+**Sources**
+
+- Notebook Questions 29-34 and its single held-out testing confusion matrix.
+
+:::
+
+
+## Explore the dashboard
+
+
+[Open the soccer dashboard](soccer_dashboard.html){target="_blank" .demo-link}
+
+The Overview page shows **1,336,406 estimated visits**, the sample
+count, and the admission percentage.
+
+I can hover over the trend and monthly charts. The next page shows age
+distributions and the diagnosis mix. The last page compares outcomes and places.
+
+Every page reads the same cleaned data as the notebook.
+
+
+::: {.notes}
+**Notes**
+
+- About 50 seconds for the live demonstration. Open the link in a new tab.
+- Show Overview, hover over a point, then visit Who visits and Outcomes and locations.
+- The national estimate matches Notebook Question 13 exactly after rounding.
+
+**Sources**
+
+- Optional dashboard, built from the same topic.rds and notebook calculations.
+
+:::
+
+
+## Check all three product columns
+
+
+```r
+filter(Product_1 %in% codes |
+       Product_2 %in% codes |
+       Product_3 %in% codes)
+```
+
+Checking only the first slot would miss **634 soccer visits** in
+these files. The OR condition keeps a visit when any slot contains soccer.
+
+Each visit remains one row, even if it lists more than one product.
+
+
+::: {.notes}
+**Notes**
+
+- About 35 seconds. This is a data-selection challenge, not a claim that you previously submitted an incorrect analysis.
+- 604 visits have soccer in slot 2 but not slot 1. Another 30 have it only in slot 3.
+
+**Sources**
+
+- Notebook Questions 8-10; independent counts from the cleaned topic.
+
+:::
+
+
+## What these results can tell us
+
+
+Soccer-related ER visits concentrate in younger age groups, with the largest
+estimated total at ages 10-14. The monthly average peaks in September.
+
+The data describe ER visits involving soccer. They do not include every
+soccer injury or the number of people playing.
+
+Missing information and small groups limit comparisons. The results do not
+establish that a product or a patient characteristic caused an outcome.
+
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. Finish with the main findings and limitations, then take questions.
+- Practice explaining the code for the soccer filter, weights, joins, within-age percentages, and the testing confusion matrix.
+
+**Sources**
+
+- CPSC NEISS sampling description and Notebook Questions 13-27.
+
+:::

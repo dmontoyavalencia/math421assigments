@@ -1,1 +1,6 @@
 *.sas7bdat
+/final_project/data/raw/
+/final_project/.quarto/
+/final_project/*_cache/
+/final_project/*_files/
+/final_project_files/

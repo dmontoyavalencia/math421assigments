@@ -1,0 +1,972 @@
+---
+title: "Soccer-Related ER Visits in the United States"
+subtitle: "MATH 421 Final Project - NEISS, 2019-2025"
+author: "Daniel Montoya Valencia"
+format:
+  html:
+    toc: true
+    toc-location: left
+    toc-depth: 3
+    toc-expand: false
+    theme: cosmo
+    embed-resources: true
+    code-fold: false
+    code-tools: true
+execute:
+  echo: true
+  warning: false
+  message: false
+  error: false
+editor: source
+---
+
+## Project overview
+
+This project examines ER visits associated with soccer, including its activity,
+apparel, and equipment. A soccer code must appear in at least one product slot.
+The data cover 2019 through 2025. Part 1 uses the full 2025 file.
+
+**A row is one sampled ER visit.** The sum of the case weights estimates the
+national number of ER visits. These data do not contain soccer participation
+or hours played, so the results describe visits and their characteristics.
+They cannot establish the chance of injury for an individual soccer player.
+
+[Dashboard](final_project/soccer_dashboard.html) | [Presentation](final_project/soccer_slides.html)
+
+The code follows the course examples for `mutate()`, `case_when()`, joins,
+`group_by()`/`summarise()`, `ggplot2`, functions, and a `caret` decision tree.
+The optional dashboard and model are included.
+
+### Data and reproducibility
+
+The seven original TSV files were downloaded from the links in the assignment
+on December 9, 2026. Each has the published number of rows. The `data` folder
+contains a compressed, unmodified 2025 import and the seven raw soccer
+extracts. The notebook uses raw TSV files from `final_project/data/raw/` when
+present and those saved copies otherwise. All cleaning runs again below.
+The large TSV files stay off GitHub. `final_project/data/source_manifest.csv`
+records their URLs, file sizes, and SHA-256 hashes.
+
+**References:** [Assignment](https://bryantstats.github.io/math421/assignments/final_project.html),
+[CPSC coding manual, January 2025](https://www.cpsc.gov/s3fs-public/JANUARY-2025-NEISS-CPSC-only-Coding-Manual-Rev-1_0.pdf),
+and [course lookup tables](https://github.com/bryantstats/math421/tree/main/data/neiss).
+The manual confirms soccer code 1267, month-coded infant ages, and dispositions
+2, 4, and 5. The supplied sex lookup also retains historical code 3.
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(lubridate)
+project_dir <- "final_project"
+data_dir <- file.path(project_dir, "data")
+plots_dir <- file.path(project_dir, "plots")
+source(file.path(project_dir, "R", "settings.R"))
+```
+
+## Part 1: Understand the 2025 data
+
+### Question 1: Dates and broken rows
+
+Read every column as text first, then convert weights and dates.
+
+```{r}
+#| label: q01-dates
+raw_2025_file <- file.path(data_dir, "raw", "neiss2025.tsv")
+if (file.exists(raw_2025_file)) {
+  df <- read_tsv(raw_2025_file, col_types = cols(.default = "c"), quote = "",
+                  show_col_types = FALSE, progress = FALSE) %>%
+    rename_with(~ str_remove_all(.x, '"'))
+} else {
+  df <- read_rds(file.path(data_dir, "neiss2025_import.rds"))
+}
+rows_2025_imported <- nrow(df)
+df <- df %>%
+  mutate(Weight = as.numeric(Weight), date = mdy(Treatment_Date, quiet = TRUE),
+         month = month(date, label = TRUE), weekday = wday(date, label = TRUE))
+broken_2025 <- df %>% filter(is.na(date) | is.na(Weight))
+df <- df %>% filter(!is.na(date), !is.na(Weight))
+stopifnot(all(year(df$date) == 2025), all(df$Weight > 0))
+tibble(imported = rows_2025_imported, removed = nrow(broken_2025), kept = nrow(df)) %>%
+  knitr::kable()
+```
+
+The file imports **`r fmt_n(rows_2025_imported)` rows**. I remove
+**`r fmt_n(nrow(broken_2025))`** rows with no valid date or weight, leaving
+**`r fmt_n(nrow(df))` ER visits**. A broken narrative line is not an additional
+visit. I do not remove a visit merely because another variable is missing.
+
+### Question 2: Age in years and age groups
+
+```{r}
+#| label: q02-age
+df <- df %>%
+  mutate(Age = as.numeric(Age),
+         age = case_when(Age == 0 ~ NA_real_,
+                         Age > 200 ~ (Age - 200) / 12,
+                         TRUE ~ Age),
+         age_group = cut(age, breaks = c(-Inf, 4, 14, 24, 44, 64, Inf),
+                          labels = age_levels))
+tibble(month_coded = sum(df$Age > 200, na.rm = TRUE),
+       unknown_age = sum(is.na(df$age))) %>% knitr::kable()
+```
+
+For example, code 215 becomes `(215 - 200) / 12 = 1.25` years.
+Code 0 means the age was not recorded. The age groups use the assignment's
+boundaries, including 4 in 0-4 and 14 in 5-14.
+
+### Question 3: Join readable labels
+
+```{r}
+#| label: q03-labels
+sex_lab <- read_csv(file.path(data_dir, "sex.csv"), col_types = cols(.default = "c"))
+body_lab <- read_csv(file.path(data_dir, "body_part.csv"), col_types = cols(.default = "c"))
+diagnosis_lab <- read_csv(file.path(data_dir, "diagnosis.csv"), col_types = cols(.default = "c"))
+disposition_lab <- read_csv(file.path(data_dir, "disposition.csv"), col_types = cols(.default = "c"))
+location_lab <- read_csv(file.path(data_dir, "location.csv"), col_types = cols(.default = "c"))
+products <- read_csv(file.path(data_dir, "products.csv"), col_types = cols(.default = "c"))
+
+rows_before_join <- nrow(df)
+df <- df %>%
+  left_join(body_lab, by = "Body_Part") %>%
+  left_join(sex_lab, by = "Sex") %>%
+  left_join(diagnosis_lab, by = "Diagnosis") %>%
+  left_join(disposition_lab, by = "Disposition") %>%
+  left_join(location_lab, by = "Location")
+stopifnot(nrow(df) == rows_before_join)
+df %>% select(Body_Part, body_part, Sex, sex, Diagnosis, diagnosis) %>%
+  head(6) %>% knitr::kable()
+```
+
+The joins retain every visit. Text codes match text codes, and each lookup code is unique.
+
+### Question 4: Recognize hidden missing values
+
+```{r}
+#| label: q04-missing-values
+df <- df %>%
+  mutate(sex = na_if(sex, "Not recorded"), Race = na_if(Race, "0"),
+         location = na_if(location, "Not recorded"),
+         disposition = na_if(disposition, "Not recorded"),
+         body_part = na_if(body_part, "Not recorded"))
+tibble(variable = c("age", "sex", "Race", "location", "disposition", "body_part"),
+       missing_cases = c(sum(is.na(df$age)), sum(is.na(df$sex)), sum(is.na(df$Race)),
+                         sum(is.na(df$location)), sum(is.na(df$disposition)),
+                         sum(is.na(df$body_part)))) %>% knitr::kable()
+```
+
+I only replace the specified missing-value codes. Body part 0 remains
+**Internal**, and product slot 0 still means no product in that slot.
+The original categorical codes remain available alongside the cleaned labels,
+except Race 0, which the assignment asks us to change to `NA`.
+
+### Question 5: National estimate for 2025
+
+```{r}
+#| label: q05-national-estimate
+national_2025 <- sum(df$Weight)
+tibble(observed_cases = nrow(df), estimated_ER_visits = national_2025) %>%
+  knitr::kable(digits = 1, format.args = list(big.mark = ","))
+```
+
+The national estimate is approximately **`r fmt_n(national_2025)` ER visits**
+in 2025 associated with products covered by NEISS. The sample contains
+`r fmt_n(nrow(df))` visits. Summing the weights accounts for the different
+numbers of U.S. visits represented by the sampled cases.
+
+### Question 6: Month with the highest estimated total
+
+```{r}
+#| label: q06-month
+month_2025 <- df %>% group_by(month) %>%
+  summarise(estimate = sum(Weight), .groups = "drop") %>% arrange(desc(estimate))
+knitr::kable(month_2025, digits = 1, format.args = list(big.mark = ","))
+```
+
+**`r as.character(month_2025$month[1])`** has the highest estimated total,
+approximately **`r fmt_n(month_2025$estimate[1])` ER visits**.
+
+### Question 7: Products recorded per visit
+
+```{r}
+#| label: q07-products-per-visit
+df <- df %>% mutate(n_products =
+  (replace_na(Product_1, "0") != "0") +
+  (replace_na(Product_2, "0") != "0") +
+  (replace_na(Product_3, "0") != "0"))
+products_per_visit <- df %>% group_by(n_products) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  mutate(observed_percent = 100 * cases / sum(cases),
+         estimated_percent = 100 * estimate / sum(estimate))
+knitr::kable(products_per_visit, digits = 2)
+```
+
+`observed_percent` follows the question's `count()` example and describes the
+sampled visits. `estimated_percent` describes the corresponding estimated
+U.S. visits using the weights. A visit with three products is still one ER visit.
+
+## Part 2: Soccer, 2019-2025
+
+### Topic
+
+I study ER visits involving soccer activity, apparel, or equipment. The dedicated
+code gives a consistent way to find visits across all seven years. I compare
+the timing and characteristics of these visits, rather than treating the number
+of visits as a player's injury risk.
+
+### Question 8: Find the soccer code
+
+```{r}
+#| label: q08-product-code
+soccer_codes <- products %>% filter(str_detect(str_to_lower(product), "soccer"))
+knitr::kable(soccer_codes)
+codes <- soccer_codes$Product
+stopifnot(identical(codes, "1267"))
+```
+
+The product lookup and coding manual identify **1267** as soccer activity,
+apparel, or equipment. I use this code in all three product columns.
+
+### Question 9: Filter each year and combine
+
+```{r}
+#| label: q09-read-and-combine
+# Read and filter a raw TSV when available. Otherwise use the exact saved extract.
+# These small extracts let the GitHub copy run without downloading 480 MB again.
+read_soccer_year <- function(yr) {
+  raw_file <- file.path(data_dir, "raw", paste0("neiss", yr, ".tsv"))
+  if (file.exists(raw_file)) {
+    one_year <- read_tsv(raw_file, col_types = cols(.default = "c"), quote = "",
+                         show_col_types = FALSE, progress = FALSE) %>%
+      rename_with(~ str_remove_all(.x, '"'))
+    one_year <- one_year %>%
+      filter(Product_1 %in% codes | Product_2 %in% codes | Product_3 %in% codes)
+  } else {
+    one_year <- read_rds(file.path(data_dir, paste0("soccer", yr, "_raw.rds")))
+  }
+  # Validate the saved extracts against the same three-slot rule.
+  stopifnot(all(one_year$Product_1 %in% codes | one_year$Product_2 %in% codes |
+                one_year$Product_3 %in% codes))
+  one_year
+}
+
+year_data <- list()
+for (yr in 2019:2025) {
+  year_data[[as.character(yr)]] <- read_soccer_year(yr)
+}
+topic_raw <- bind_rows(year_data, .id = "file_year") %>%
+  mutate(file_year = as.integer(file_year))
+
+import_audit <- read_csv(file.path(data_dir, "import_audit.csv"), show_col_types = FALSE)
+import_audit %>% select(year, imported_rows, soccer_before_cleaning,
+                        soccer_valid, admitted_cases) %>% knitr::kable()
+```
+
+The `|` operator keeps a visit when soccer appears in **any** product slot.
+`bind_rows()` stacks the yearly tables. It does not turn a visit into one row
+per product. The saved extracts contain the original 25 text columns.
+
+### Question 10: Clean the topic data and define admission
+
+```{r}
+#| label: q10-clean-topic
+topic <- topic_raw %>%
+  mutate(Weight = as.numeric(Weight),
+         date = mdy(Treatment_Date, quiet = TRUE)) %>%
+  filter(!is.na(date), !is.na(Weight)) %>%
+  mutate(Age = as.numeric(Age),
+         age = case_when(Age == 0 ~ NA_real_,
+                         Age > 200 ~ (Age - 200) / 12,
+                         TRUE ~ Age),
+         age_group = cut(age, breaks = c(-Inf, 4, 14, 24, 44, 64, Inf),
+                          labels = age_levels),
+         month = month(date, label = TRUE),
+         weekday = wday(date, label = TRUE),
+         year = year(date)) %>%
+  left_join(sex_lab, by = "Sex") %>%
+  left_join(body_lab, by = "Body_Part") %>%
+  left_join(diagnosis_lab, by = "Diagnosis") %>%
+  left_join(disposition_lab, by = "Disposition") %>%
+  left_join(location_lab, by = "Location") %>%
+  mutate(sex = na_if(sex, "Not recorded"),
+         Race = na_if(Race, "0"),
+         location = na_if(location, "Not recorded"),
+         disposition = na_if(disposition, "Not recorded"),
+         body_part = na_if(body_part, "Not recorded"),
+         admitted = case_when(Disposition %in% c("2", "4", "5") ~ "yes",
+                              Disposition == "1" ~ "no",
+                              TRUE ~ NA_character_))
+stopifnot(all(topic$Weight > 0), all(topic$year == topic$file_year),
+          setequal(unique(topic$year), 2019:2025),
+          !anyDuplicated(paste(topic$year, topic$CPSC_Case_Number)))
+
+tibble(before_cleaning = nrow(topic_raw), after_cleaning = nrow(topic),
+       age_missing = sum(is.na(topic$age)),
+       outcomes_unknown_or_excluded = sum(is.na(topic$admitted))) %>% knitr::kable()
+```
+
+Here, **admitted** includes transfer to another hospital, admission, and
+observation (codes 2, 4, and 5). Treated-and-released visits (code 1) are `no`.
+Codes 6, 8, and 9 remain outside this yes/no comparison. Missing labels do not
+cause a visit to disappear from the descriptive analysis.
+
+### Question 11: Check the minimum number of admitted cases
+
+```{r}
+#| label: q11-eligibility
+admitted_cases <- sum(topic$admitted == "yes", na.rm = TRUE)
+stopifnot(admitted_cases >= 200)
+tibble(soccer_cases = nrow(topic), admitted_transferred_observed = admitted_cases,
+       required_minimum = 200) %>% knitr::kable()
+```
+
+The topic has **`r fmt_n(admitted_cases)` admitted, transferred, or observed cases**, so it meets the minimum.
+
+### Question 12: Save the cleaned topic
+
+```{r}
+#| label: q12-save-topic
+write_rds(topic, file.path(data_dir, "topic.rds"), compress = "xz")
+topic <- read_rds(file.path(data_dir, "topic.rds"))
+```
+
+The calculations below use this cleaned file. The dashboard reads the same `topic.rds`.
+
+### Data wrangling and calculation
+
+### Question 13: Estimated visits over the years
+
+```{r}
+#| label: q13-calculation
+annual_summary <- topic %>%
+  group_by(year) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  arrange(year)
+total_estimate <- sum(topic$Weight)
+average_annual_estimate <- total_estimate / 7
+
+knitr::kable(annual_summary, digits = 2, format.args = list(big.mark = ","))
+```
+
+Across the seven years, the estimate is **`r fmt_n(total_estimate)` ER visits**, averaging **`r fmt_n(average_annual_estimate)` per year**.
+
+### Question 14: Male and female shares
+
+```{r}
+#| label: q14-calculation
+sex_summary <- topic %>%
+  group_by(sex) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  mutate(percent = 100 * estimate / sum(estimate)) %>%
+  arrange(desc(estimate))
+male_percent <- sex_summary$percent[sex_summary$sex %in% "Male"]
+female_percent <- sex_summary$percent[sex_summary$sex %in% "Female"]
+
+knitr::kable(sex_summary, digits = 2, format.args = list(big.mark = ","))
+```
+
+Male records account for **`r fmt_pct(male_percent)`** and female records for **`r fmt_pct(female_percent)`** of estimated visits. The denominator includes records with missing sex.
+
+### Question 15: Five most common primary diagnoses
+
+```{r}
+#| label: q15-calculation
+diagnosis_summary <- topic %>%
+  group_by(diagnosis) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  mutate(percent = 100 * estimate / sum(estimate)) %>%
+  arrange(desc(estimate))
+top_diagnoses <- diagnosis_summary %>% slice_head(n = 5)
+
+knitr::kable(top_diagnoses, digits = 2, format.args = list(big.mark = ","))
+```
+
+**`r top_diagnoses$diagnosis[1]`** is the most common primary diagnosis, at **`r fmt_pct(top_diagnoses$percent[1])`** of estimated visits.
+
+### Question 16: Location shares
+
+```{r}
+#| label: q16-calculation
+# Keep the NA group so the percentages include visits with no recorded place.
+location_summary <- topic %>%
+  group_by(location) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  mutate(percent = 100 * estimate / sum(estimate)) %>%
+  arrange(desc(estimate))
+
+knitr::kable(location_summary, digits = 2, format.args = list(big.mark = ","))
+```
+
+The `NA` row means the place was not recorded. Keeping it makes the location percentages sum to 100% of the topic's estimated visits.
+
+### Question 17: Month with the highest average
+
+```{r}
+#| label: q17-calculation
+month_summary <- topic %>%
+  group_by(month) %>%
+  summarise(estimate = sum(Weight),
+            average_per_year = sum(Weight) / 7, .groups = "drop")
+peak_month <- month_summary %>% slice_max(average_per_year, n = 1, with_ties = FALSE)
+
+knitr::kable(month_summary, digits = 2, format.args = list(big.mark = ","))
+```
+
+**`r as.character(peak_month$month)`** has the highest average, about **`r fmt_n(peak_month$average_per_year)` estimated ER visits per year** during that month.
+
+### Question 18: Percentage ending in admission
+
+```{r}
+#| label: q18-calculation
+# Only codes 1, 2, 4, and 5 belong in this denominator.
+admission_df <- topic %>% filter(!is.na(admitted))
+admission_percent <- 100 * sum(admission_df$Weight[admission_df$admitted == "yes"]) /
+  sum(admission_df$Weight)
+admission_outcomes <- admission_df %>%
+  group_by(admitted) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  mutate(percent = 100 * estimate / sum(estimate))
+excluded_outcomes <- topic %>%
+  filter(is.na(admitted)) %>%
+  group_by(Disposition, disposition) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop")
+
+knitr::kable(admission_outcomes, digits = 2, format.args = list(big.mark = ","))
+```
+
+The estimated admission/transfer/observation share is **`r fmt_pct(admission_percent)`**, among visits with outcomes 1, 2, 4, or 5. The following excluded outcomes are not counted as releases.
+
+```{r}
+#| label: q18-excluded-outcomes
+knitr::kable(excluded_outcomes, digits = 2)
+```
+
+### Question 19: Summary of findings
+
+From 2019 through 2025, the soccer records represent approximately
+**`r fmt_n(total_estimate)` ER visits** in the United States, or
+**`r fmt_n(average_annual_estimate)` per year**. Male records account for
+**`r fmt_pct(male_percent)`** of the estimate. The leading primary diagnosis
+is **`r top_diagnoses$diagnosis[1]`**, and the busiest month on average is
+**`r as.character(peak_month$month)`**. Among visits with a known yes/no outcome,
+**`r fmt_pct(admission_percent)`** end in admission, transfer, or observation.
+These results describe visits involving soccer. Differences can reflect
+participation, exposure, the kinds of injuries that reach an ER, and sampling
+variation. The data do not establish why a pattern occurred or the chance of
+injury for a player.
+
+### Visualization
+
+Each plot has its own labeled chunk. The saved PNGs also supply the presentation.
+
+### Question 20: Yearly trend
+
+```{r}
+#| label: q20-plot
+#| fig-width: 11
+#| fig-height: 6
+# Plot 20: Sum the case weights before drawing the yearly trend.
+highest_year <- annual_summary %>% slice_max(estimate, n = 1, with_ties = FALSE)
+p20 <- ggplot(annual_summary, aes(x = year, y = estimate)) +
+  geom_line(linewidth = 1, color = "#21618C") +
+  geom_point(size = 3, color = "#21618C") +
+  scale_x_continuous(breaks = 2019:2025) +
+  scale_y_continuous(labels = scales::label_comma(), limits = c(0, NA),
+                     expand = expansion(mult = c(0, .12))) +
+  labs(title = paste0(highest_year$year, " has the highest estimated soccer ER visits"),
+       x = "Year", y = "Estimated ER visits",
+       caption = caption_text)
+
+p20 <- p20 + labs(
+  title = str_wrap(p20$labels$title, 85),
+  caption = str_wrap(p20$labels$caption, 125))
+
+p20
+ggsave(file.path(plots_dir, "20_trend.png"), p20, width = 11, height = 6, dpi = 150)
+```
+
+The 2020 estimate is lower than 2019. The subsequent estimates recover, with the highest point estimate in **`r highest_year$year`**. The close estimates for 2024 and 2025 do not establish a statistically significant difference.
+
+### Question 21: Average monthly seasonality
+
+```{r}
+#| label: q21-plot
+#| fig-width: 11
+#| fig-height: 6
+# Plot 21: Divide the seven-year total for each month by seven.
+p21 <- ggplot(month_summary, aes(x = month, y = average_per_year)) +
+  geom_col(fill = "#21618C", width = .75) +
+  scale_y_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, .1))) +
+  labs(title = paste0(as.character(peak_month$month),
+                      " has the highest average estimated soccer ER visits"),
+       x = "Month", y = "Average estimated ER visits per year",
+       caption = paste(caption_text, "Each month total is divided by 7."))
+
+p21 <- p21 + labs(
+  title = str_wrap(p21$labels$title, 85),
+  caption = str_wrap(p21$labels$caption, 125))
+
+p21
+ggsave(file.path(plots_dir, "21_season.png"), p21, width = 11, height = 6, dpi = 150)
+```
+
+Dividing each month's seven-year total by seven gives an average for one year. It does not compare the total for one month with a seven-year annual total.
+
+### Question 22: Age distributions by sex
+
+```{r}
+#| label: q22-plot
+#| fig-width: 11
+#| fig-height: 7
+# Plot 22: The histogram counts each visit by its survey weight.
+age_sex <- topic %>% filter(!is.na(age), sex %in% c("Male", "Female"))
+age_sex_bins <- age_sex %>%
+  mutate(age_bin = floor(age / 5) * 5) %>%
+  group_by(age_bin) %>% summarise(estimate = sum(Weight), .groups = "drop")
+leading_age_bin <- age_sex_bins %>% slice_max(estimate, n = 1, with_ties = FALSE)
+p22 <- ggplot(age_sex, aes(x = age, weight = Weight, fill = sex)) +
+  geom_histogram(binwidth = 5, boundary = 0, closed = "left", color = "white") +
+  facet_wrap(~ sex, ncol = 1) +
+  scale_fill_manual(values = sex_colors) +
+  scale_y_continuous(labels = scales::label_comma()) +
+  scale_x_continuous(breaks = seq(0, 100, 10)) +
+  labs(title = paste0("Ages ", leading_age_bin$age_bin, "-",
+                      leading_age_bin$age_bin + 4,
+                      " account for the largest estimated soccer ER total"),
+       x = "Age (years)", y = "Estimated ER visits", fill = "Recorded sex",
+       caption = paste(caption_text, "Known age and Male/Female records only.")) +
+  theme(legend.position = "none")
+
+p22 <- p22 + labs(
+  title = str_wrap(p22$labels$title, 85),
+  caption = str_wrap(p22$labels$caption, 125))
+
+p22
+ggsave(file.path(plots_dir, "22_age_sex.png"), p22, width = 11, height = 7, dpi = 150)
+```
+
+The largest five-year age bin in the displayed male/female records is **`r leading_age_bin$age_bin`-`r leading_age_bin$age_bin + 4` years**. The plot sums weights within bins. It does not estimate a rate per soccer participant.
+
+### Question 23: Age group and primary body part
+
+```{r}
+#| label: q23-plot
+#| fig-width: 11
+#| fig-height: 9
+# Plot 23: Every age group's percentages add to 100, including unknown body part.
+body_heat <- topic %>% filter(!is.na(age_group)) %>%
+  mutate(age_display = age_group,
+         body_display = replace_na(body_part, "Not recorded")) %>%
+  group_by(age_display, body_display) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  group_by(age_display) %>%
+  mutate(percent = 100 * estimate / sum(estimate)) %>% ungroup()
+body_order <- body_heat %>% group_by(body_display) %>%
+  summarise(estimate = sum(estimate), .groups = "drop") %>%
+  arrange(estimate) %>% pull(body_display)
+body_heat <- body_heat %>% mutate(body_display = factor(body_display, levels = body_order))
+leading_body <- topic %>% filter(!is.na(body_part)) %>%
+  group_by(body_part) %>% summarise(estimate = sum(Weight), .groups = "drop") %>%
+  slice_max(estimate, n = 1, with_ties = FALSE)
+youngest_body <- body_heat %>% filter(age_display == "0-4") %>%
+  slice_max(percent, n = 1, with_ties = FALSE)
+p23 <- ggplot(body_heat, aes(x = age_display, y = body_display, fill = percent)) +
+  geom_tile(color = "white", linewidth = .3) +
+  scale_fill_gradient(low = "#F0F6FA", high = "#154360",
+                      labels = function(x) paste0(x, "%")) +
+  scale_y_discrete(labels = function(x) stringr::str_wrap(x, 22)) +
+  labs(title = paste0(as.character(youngest_body$body_display),
+                      " has the largest body-part share for ages 0-4"),
+       x = "Age group (years)", y = "Primary body part", fill = "Within age group",
+       caption = paste(caption_text, "Known age groups only. Each age column sums to 100%.",
+                       "White cells have no observed cases.")) +
+  theme(panel.grid = element_blank())
+
+p23 <- p23 + labs(
+  title = str_wrap(p23$labels$title, 85),
+  caption = str_wrap(p23$labels$caption, 125))
+
+p23
+ggsave(file.path(plots_dir, "23_body_heatmap.png"), p23, width = 11, height = 9, dpi = 150)
+```
+
+Each age column sums to 100%. The percentages describe the primary recorded body part within that age group, including the missing-body-part category. The `r sum(is.na(topic$age_group))` visit with unknown age is excluded from the age-group plots. A white cell indicates no observed visit for that combination, not proof that such an injury cannot occur.
+
+### Question 24: Diagnosis mix by age group
+
+```{r}
+#| label: q24-plot
+#| fig-width: 11
+#| fig-height: 6
+# Plot 24: Choose the top five diagnoses using weights, then combine the rest.
+diagnosis_age <- topic %>%
+  mutate(age_display = factor(replace_na(as.character(age_group), "Not recorded"),
+                              levels = c(age_levels, "Not recorded")),
+         diagnosis_group = fct_lump_n(factor(replace_na(diagnosis, "Not recorded")),
+                                      n = 5, w = Weight,
+                                      other_level = "Other diagnoses",
+                                      ties.method = "first")) %>%
+  filter(!is.na(age_group)) %>%
+  group_by(age_display, diagnosis_group) %>%
+  summarise(estimate = sum(Weight), .groups = "drop")
+p24 <- ggplot(diagnosis_age, aes(x = age_display, y = estimate, fill = diagnosis_group)) +
+  geom_col(position = "fill", width = .75) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  scale_fill_brewer(palette = "Set2") +
+  labs(title = paste0(top_diagnoses$diagnosis[1],
+                      " is the leading diagnosis overall, with a different mix by age"),
+       x = "Age group (years)", y = "Share of estimated ER visits", fill = "Primary diagnosis",
+       caption = paste(caption_text, "Top five diagnoses selected across all ages.",
+                       "Known age groups only. Each bar sums to 100%.")) +
+  theme(legend.position = "bottom") +
+  guides(fill = guide_legend(nrow = 2, byrow = TRUE))
+
+p24 <- p24 + labs(
+  title = str_wrap(p24$labels$title, 85),
+  caption = str_wrap(p24$labels$caption, 125))
+
+p24
+ggsave(file.path(plots_dir, "24_diagnosis.png"), p24, width = 11, height = 6, dpi = 150)
+```
+
+The five leading diagnoses are selected using weighted totals across all ages. Other diagnoses are combined. Each age bar sums to 100%, making the diagnosis mix easier to compare across groups of different sizes.
+
+### Question 25: Admission by age group and sex
+
+```{r}
+#| label: q25-plot
+#| fig-width: 11
+#| fig-height: 6
+# Plot 25: Calculate a separate weighted admission percentage for each age/sex group.
+admission_age_sex <- admission_df %>%
+  filter(!is.na(age_group), sex %in% c("Male", "Female")) %>%
+  group_by(age_group, sex) %>%
+  summarise(cases = n(), admitted_cases = sum(admitted == "yes"),
+            estimate = sum(Weight),
+            admission_percent = 100 * sum(Weight[admitted == "yes"]) / sum(Weight),
+            .groups = "drop")
+pooled_admission_age <- admission_df %>%
+  filter(!is.na(age_group), sex %in% c("Male", "Female")) %>%
+  group_by(age_group) %>%
+  summarise(cases = n(),
+            admission_percent = 100 * sum(Weight[admitted == "yes"]) / sum(Weight),
+            .groups = "drop")
+leading_admission_age <- pooled_admission_age %>% filter(cases >= 20) %>%
+  slice_max(admission_percent, n = 1, with_ties = FALSE)
+p25 <- ggplot(admission_age_sex, aes(x = age_group, y = admission_percent, fill = sex)) +
+  geom_col(position = position_dodge(width = .8), width = .7) +
+  scale_fill_manual(values = sex_colors) +
+  scale_y_continuous(labels = function(x) paste0(x, "%"),
+                     expand = expansion(mult = c(0, .1))) +
+  labs(title = paste0("The ", leading_admission_age$age_group,
+                      " age group has the highest pooled admission share"),
+       x = "Age group (years)", y = "Estimated visits admitted (%)", fill = "Recorded sex",
+       caption = paste(caption_text, "Admission includes transfer/observation. Known outcomes only.",
+                       "Small groups are imprecise; see case counts in the notebook.")) +
+  theme(legend.position = "bottom")
+
+p25 <- p25 + labs(
+  title = str_wrap(p25$labels$title, 85),
+  caption = str_wrap(p25$labels$caption, 125))
+
+p25
+ggsave(file.path(plots_dir, "25_admission.png"), p25, width = 11, height = 6, dpi = 150)
+```
+
+```{r}
+#| label: q25-case-counts
+knitr::kable(admission_age_sex, digits = 2)
+```
+
+A high percentage from a small number of sampled visits is imprecise. The table shows the case counts behind every bar. These estimates do not establish that age or sex causes admission.
+
+### Question 26: Location by sex
+
+```{r}
+#| label: q26-plot
+#| fig-width: 11
+#| fig-height: 7
+# Plot 26: Retain the missing-place category and compare weighted totals.
+location_sex <- topic %>% filter(sex %in% c("Male", "Female")) %>%
+  mutate(location_display = replace_na(location, "Not recorded")) %>%
+  group_by(sex, location_display) %>%
+  summarise(estimate = sum(Weight), .groups = "drop")
+location_order <- location_sex %>% group_by(location_display) %>%
+  summarise(estimate = sum(estimate), .groups = "drop") %>%
+  arrange(estimate) %>% pull(location_display)
+location_sex <- location_sex %>%
+  mutate(location_display = factor(location_display, levels = location_order))
+leading_location <- location_summary %>% filter(!is.na(location)) %>%
+  slice_max(estimate, n = 1, with_ties = FALSE)
+p26 <- ggplot(location_sex, aes(x = location_display, y = estimate, fill = sex)) +
+  geom_col() + coord_flip() + facet_wrap(~ sex) +
+  scale_fill_manual(values = sex_colors) +
+  scale_y_continuous(labels = scales::label_comma()) +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, 22)) +
+  labs(title = paste0(leading_location$location,
+                      " is the most common recorded place for soccer visits"),
+       x = "Location", y = "Estimated ER visits", fill = "Recorded sex",
+       caption = paste(caption_text, "Missing place is retained. Male/Female records only.")) +
+  theme(legend.position = "none")
+
+p26 <- p26 + labs(
+  title = str_wrap(p26$labels$title, 85),
+  caption = str_wrap(p26$labels$caption, 125))
+
+p26
+ggsave(file.path(plots_dir, "26_location.png"), p26, width = 11, height = 7, dpi = 150)
+```
+
+**`r leading_location$location`** is the most common recorded location. `Not recorded` remains visible. Larger male totals reflect more estimated visits, not a sex-specific risk per player.
+
+### Question 27: Other products in soccer visits
+
+```{r}
+#| label: q27-plot
+#| fig-width: 11
+#| fig-height: 7
+# Plot 27: A visit can involve soccer and other products.
+topic_long <- topic %>%
+  pivot_longer(c(Product_1, Product_2, Product_3),
+               names_to = "slot", values_to = "Product") %>%
+  filter(!is.na(Product), Product != "0", !Product %in% codes) %>%
+  distinct(year, CPSC_Case_Number, Product, .keep_all = TRUE) %>%
+  left_join(products, by = "Product") %>%
+  mutate(product = coalesce(product, paste0("Unmapped code ", Product)))
+other_products <- topic_long %>%
+  group_by(Product, product) %>%
+  summarise(cases = n(), estimate = sum(Weight), .groups = "drop") %>%
+  arrange(desc(estimate)) %>% slice_head(n = 10)
+other_product_labels <- other_products %>%
+  mutate(short_label = case_when(
+    str_detect(product, "^Exercise") ~ "Exercise without equipment",
+    str_detect(product, "^Ceilings and walls") ~ "Interior ceilings and walls",
+    str_detect(product, "^Poles") ~ "Other poles",
+    str_detect(product, "^Basketball") ~ "Basketball",
+    str_detect(product, "^Football") ~ "Football",
+    str_detect(product, "^Stairs") ~ "Stairs or steps",
+    TRUE ~ product))
+p27 <- ggplot(other_product_labels,
+               aes(x = reorder(short_label, estimate), y = estimate)) +
+  geom_col(fill = "#148F77") + coord_flip() +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, 36)) +
+  scale_y_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, .1))) +
+  labs(title = paste0("Leading other product: ", other_products$product[1]),
+       x = "Other product", y = "Estimated soccer ER visits involving the product",
+       caption = paste(caption_text, "A visit can involve several other products, counted once per visit/product.",
+                       "Abbreviated labels; full product names appear in the table."))
+
+p27 <- p27 + labs(
+  title = str_wrap(p27$labels$title, 85),
+  caption = str_wrap(p27$labels$caption, 125))
+
+p27
+ggsave(file.path(plots_dir, "27_other_products.png"), p27, width = 11, height = 7, dpi = 150)
+```
+
+```{r}
+#| label: q27-co-product-counts
+knitr::kable(other_products, digits = 1)
+```
+
+These are visits involving soccer and the other product. A visit may contribute to several different products, so the bars should not be added as if they were mutually exclusive visits.
+
+### Question 28: Static dashboard (optional extra credit)
+
+The [soccer dashboard](final_project/soccer_dashboard.html) has three themed
+pages, three value boxes, six interactive plots, and a diagnosis table.
+Its sidebar summarizes the findings. It is a static Quarto dashboard that
+works on GitHub Pages without a Shiny server.
+
+**Matching number:** the national-estimate value box displays
+**`r fmt_n(total_estimate)`**, the rounded `sum(topic$Weight)` from Question 13.
+It uses the same saved `topic.rds` as this notebook. Its admission box also
+uses the Question 18 denominator.
+
+### Decision tree (optional extra credit)
+
+### Question 29: Define the modeling target
+
+```{r}
+#| label: q29-target
+model_outcomes <- topic %>% filter(!is.na(admitted)) %>% count(admitted) %>%
+  mutate(percent = 100 * n / sum(n))
+knitr::kable(model_outcomes, digits = 2)
+```
+
+These modeling class percentages count the sampled cases. The population summaries above use weights. A small admitted class makes accuracy alone insufficient.
+
+### Question 30: Choose predictors and handle missing values
+
+```{r}
+#| label: q30-predictors
+library(caret)
+library(rpart.plot)
+
+# Keep known outcomes. Only the predictive model drops unknown age.
+model_df <- topic %>% filter(!is.na(admitted), !is.na(age)) %>%
+  select(admitted, age, sex, body_part, diagnosis, location) %>%
+  mutate(admitted = factor(admitted, levels = c("no", "yes")))
+categorical <- c("sex", "body_part", "diagnosis", "location")
+for (column in categorical) {
+  model_df[[column]] <- factor(replace_na(model_df[[column]], "Not recorded"))
+}
+```
+
+The predictors are numeric age and categorical sex, primary body part,
+primary diagnosis, and location. The model removes unknown age but retains
+missing categorical values as `Not recorded`. The descriptive analysis retains
+all ages. `Disposition` is excluded from the predictors because it defines
+the target and would reveal the answer.
+
+### Question 31: Always-no baseline
+
+```{r}
+#| label: q31-baseline
+baseline_all_cases <- mean(model_df$admitted == "no")
+tibble(baseline = "Always predict no", accuracy = baseline_all_cases) %>%
+  knitr::kable(digits = 4)
+```
+
+### Question 32: Split 70% training and 30% testing
+
+```{r}
+#| label: q32-split
+set.seed(421)
+split_index <- createDataPartition(model_df$admitted, p = .70, list = FALSE)
+train_data <- model_df[split_index, ]
+test_data <- model_df[-split_index, ]
+
+
+tibble(dataset = c("Training", "Testing"),
+       cases = c(nrow(train_data), nrow(test_data)),
+       yes_cases = c(sum(train_data$admitted == "yes"),
+                     sum(test_data$admitted == "yes"))) %>% knitr::kable()
+```
+
+The stratified split uses seed 421. The testing cases keep their original class balance. A random case split does not measure performance at new hospitals or in a future year.
+
+### Question 33: Train and plot the decision tree
+
+```{r}
+#| label: q33-train-tree
+#| fig-width: 12
+#| fig-height: 8
+# Learn common category levels from training data only.
+# Send rare or previously unseen testing labels to the same Other category.
+kept_levels <- list()
+for (column in categorical) {
+  frequency <- sort(table(train_data[[column]]), decreasing = TRUE)
+  keep <- names(frequency)[frequency >= 20]
+  keep <- utils::head(keep, 10)
+  kept_levels[[column]] <- keep
+  train_labels <- as.character(train_data[[column]])
+  test_labels <- as.character(test_data[[column]])
+  train_data[[column]] <- factor(ifelse(train_labels %in% keep, train_labels, "Other"),
+                                 levels = unique(c(keep, "Other")))
+  test_data[[column]] <- factor(ifelse(test_labels %in% keep, test_labels, "Other"),
+                                levels = unique(c(keep, "Other")))
+}
+
+set.seed(421)
+ctrl <- trainControl(method = "cv", number = 5, sampling = "down",
+                     allowParallel = FALSE)
+tree <- train(x = dplyr::select(train_data, -admitted), y = train_data$admitted,
+              method = "rpart2", trControl = ctrl,
+              tuneGrid = data.frame(maxdepth = 1:6), metric = "Accuracy")
+
+
+knitr::kable(tree$results, digits = 4)
+tree$bestTune
+rpart.plot(tree$finalModel, extra = 104, fallen.leaves = TRUE,
+            main = "Soccer admission decision tree", faclen = 0, varlen = 0,
+            tweak = 1.05)
+png(file.path(plots_dir, "33_decision_tree.png"), width = 1800, height = 1100, res = 160)
+rpart.plot(tree$finalModel, extra = 104, fallen.leaves = TRUE,
+            main = "Soccer admission decision tree", faclen = 0, varlen = 0,
+            tweak = 1.05)
+dev.off()
+```
+
+Five-fold cross-validation selects among maximum depths 1 through 6.
+Downsampling balances the classes inside the training folds. It does not
+remove testing cases. Rare category levels are selected using the outer
+training data only, then the same mapping is applied to testing.
+This frequency mapping is fixed for the inner cross-validation.
+The node class shares describe the balanced, downsampled training cases.
+They are not calibrated national admission probabilities.
+`train(x = ..., y = ...)` keeps the categorical predictors in their original
+form. Selection uses cross-validation accuracy, following the course example.
+
+### Question 34: Evaluate once on the test set
+
+```{r}
+#| label: q34-test
+# One final evaluation on the untouched test set.
+test_prediction <- predict(tree, newdata = dplyr::select(test_data, -admitted))
+tree_cm <- confusionMatrix(test_prediction, test_data$admitted, positive = "yes")
+test_baseline <- mean(test_data$admitted == "no")
+model_metrics <- tibble(
+  measure = c("Always-no test accuracy", "Tree test accuracy", "Sensitivity for yes",
+              "Specificity for no", "Precision for yes", "Balanced accuracy"),
+  value = c(test_baseline, tree_cm$overall["Accuracy"],
+            tree_cm$byClass[c("Sensitivity", "Specificity", "Pos Pred Value", "Balanced Accuracy")])
+)
+model_results <- list(tree = tree, confusion = tree_cm, metrics = model_metrics,
+                      training_n = nrow(train_data), testing_n = nrow(test_data),
+                      model_n = nrow(model_df),
+                      unknown_age_removed = sum(!is.na(topic$admitted) & is.na(topic$age)),
+                      admitted_found = unname(tree_cm$table["yes", "yes"]),
+                      admitted_test = sum(test_data$admitted == "yes"),
+                      kept_levels = kept_levels)
+
+tree_cm
+knitr::kable(model_metrics, digits = 4)
+write_rds(model_results, file.path(data_dir, "model_results.rds"))
+```
+
+The selected maximum depth is **`r tree$bestTune$maxdepth`**.
+The tree finds **`r model_results$admitted_found` of `r model_results$admitted_test`**
+admitted cases in testing, giving sensitivity of
+**`r fmt_pct(100 * tree_cm$byClass["Sensitivity"])`**.
+Its accuracy is **`r fmt_pct(100 * tree_cm$overall["Accuracy"])`**, compared with
+**`r fmt_pct(100 * test_baseline)`** for always predicting no on the same test set.
+Precision is **`r fmt_pct(100 * tree_cm$byClass["Pos Pred Value"])`**.
+The baseline finds none of the admitted cases. The tree's sensitivity must be
+considered together with false positives and overall accuracy.
+
+This is a course demonstration using sampled NEISS cases. The model scores
+are unweighted and do not estimate national clinical performance. The dataset
+does not provide information needed to validate clinical use.
+
+## What I need to explain
+
+- `sum(Weight)` estimates national visits. `n()` counts sampled cases.
+- The soccer filter checks all three product columns and keeps each visit once.
+- Joins add readable labels without changing the number of visits.
+- Codes for missing values depend on the variable. A product-slot zero is valid.
+- Admission percentages use only outcomes 1, 2, 4, and 5 in their denominator.
+- The monthly chart divides seven-year totals by seven.
+- The diagnosis chart normalizes within age group. The co-product chart has overlapping categories.
+- The tree uses training-only category mappings and an untouched test set.
+
+## Limitations and a challenge
+
+The sample represents ER visits involving products within NEISS coverage.
+It leaves out injuries treated elsewhere and people who do not seek care.
+There is no participation denominator. Associations with soccer or another
+product do not establish that the product caused the injury. These are point
+estimates without design-based uncertainty intervals, and small groups are
+especially imprecise. Primary diagnosis and body part are used throughout.
+
+**Challenge:** a list of product codes in `Product_1` alone misses visits where
+soccer appears in another slot. I fixed the selection with an OR condition
+across `Product_1`, `Product_2`, and `Product_3`. I also check every extracted
+row against that rule. The import audit verifies years and case IDs.
+
+## Session information
+
+```{r}
+#| label: session-information
+sessionInfo()
+```

@@ -1,0 +1,24 @@
+.reveal { font-family: Arial, sans-serif; color: #233044; font-size: 32px; }
+.reveal h1, .reveal h2, .reveal h3 { font-family: Arial, sans-serif; color: #17354d; font-weight: 700; }
+.reveal h1 { font-size: 62px; }
+.reveal h2 { font-size: 38px; line-height: 1.15; margin-bottom: 24px; }
+.reveal p { line-height: 1.28; margin: 0 0 24px; }
+.reveal .slides { text-align: left; }
+.reveal #title-slide { text-align: left; padding-top: 120px; }
+.reveal #title-slide .subtitle { font-size: 34px; margin-top: 30px; }
+.reveal #title-slide .quarto-title-author-name { font-size: 28px; }
+.reveal #title-slide .date { font-size: 25px; }
+.reveal .plot-slide h2 { margin-bottom: 4px; }
+.reveal .plot-slide p:has(img) { margin: 0; text-align: center; }
+.reveal .slide-plot { margin: 0 auto; object-fit: contain; max-width: 100%; }
+.reveal .readout { font-size: 27px; line-height: 1.25; margin-top: 12px; }
+.reveal .readout p { margin-bottom: 12px; }
+.reveal pre { font-size: 27px; line-height: 1.3; width: 100%; box-shadow: none; margin: 25px 0 40px; }
+.reveal .model-table { width: 100%; font-size: 29px; margin: 28px 0; border-collapse: collapse; }
+.reveal .model-table th { background: #17354d; color: white; }
+.reveal .model-table th, .reveal .model-table td { padding: 16px 20px; border: 2px solid white; }
+.reveal .model-table td { background: #f0f5f8; }
+.reveal .model-table td:not(:first-child), .reveal .model-table th:not(:first-child) { text-align: right; }
+.reveal .small-note { font-size: 19px; color: #53616d; margin-top: 18px; }
+.reveal .demo-link { display: inline-block; font-size: 38px; margin: 25px 0 30px; }
+.reveal .footer { color: #6b7280; font-size: 14px; }

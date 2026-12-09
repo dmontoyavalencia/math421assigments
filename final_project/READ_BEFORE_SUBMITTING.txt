@@ -1,0 +1,89 @@
+MATH 421 FINAL PROJECT - SOCCER
+
+Open final_project.qmd in RStudio and click Render.
+For the dashboard, open final_project/soccer_dashboard.qmd and click Render.
+For slides, open final_project/soccer_slides.qmd and click Render.
+The slides read saved plot images, so they do not rerun the models.
+Use the arrow keys to present and S for speaker notes.
+
+The presentation is scheduled for Monday, December 14, 2026, at noon.
+The assignment allows 10 minutes plus about 3 minutes of questions.
+The main deck has 12 slides including its cover.
+
+WHAT IS INCLUDED
+Notebook: Parts 1 and 2, Questions 1-34.
+Dashboard: optional, up to 10 extra-credit points.
+Model: optional, up to 5 extra-credit points.
+Notebook, dashboard, and slides are supplied as QMD source and rendered HTML.
+
+BEFORE SUBMITTING
+The professor requires interpretations, summaries, and slides in your own words.
+Review the wording, personalize the reason you chose soccer, and practice explaining
+the code. The slide notes include short practice cues and source references.
+The numbers come from the data; do not change those while personalizing the wording.
+
+QUICK RESULTS
+Observed soccer cases: 46,611.
+Admitted/transferred/observed cases: 1,425.
+Estimated U.S. ER visits over seven years: 1,336,406.
+Average estimated ER visits per year: 190,915.
+Male share of estimated visits: 72.8%.
+Leading diagnosis: Strain/sprain (24.3%).
+Busiest month on average: September.
+Weighted admission/transfer/observation share among known outcomes: 2.7%.
+
+CODE DEFENSE PRACTICE
+1. A row is one sampled ER visit. n() counts rows. sum(Weight) estimates national visits.
+2. read_tsv(..., col_types=cols(.default="c"), quote="") keeps codes as text.
+   rename_with() removes quotes from the headers. Date and weight checks remove
+   broken rows, not visits with a missing age or location.
+3. mutate() adds columns. mdy() parses the treatment date. month() and wday()
+   derive time categories. Age above 200 is in months, so subtract 200 and divide
+   by 12. Age 0 becomes NA. cut() makes the required age groups.
+4. left_join() adds labels using matching code columns and preserves the visits.
+   Code and lookup types must match. stopifnot() checks that joins keep the row count.
+5. na_if() replaces only the specified missing labels. Body part 0 means Internal.
+   Product slot 0 means no additional product. Neither of those zeros is a missing case.
+6. The soccer code is 1267. The OR filter checks all three product slots.
+   Only using slot 1 would miss 634 sampled visits.
+7. bind_rows() stacks the seven yearly extracts. write_rds()/read_rds() save and
+   load R data without losing dates, factors, or numeric types.
+8. group_by() creates groups. summarise() calculates one row per group.
+   Percentages use sum(Weight) divided by the appropriate weighted denominator.
+   For seasonality, sum each month's weights across all years and divide by seven.
+9. geom_histogram(aes(weight=Weight)) makes a weighted histogram. Facets separate
+   male and female distributions. fct_lump_n(..., w=Weight) selects diagnoses by
+   weighted totals. position="fill" makes each age bar sum to 100%.
+10. pivot_longer() turns product slots into visit-product pairs. distinct() avoids
+    counting the same visit/product twice. A visit can still appear for more than
+    one different product, so the product bars overlap.
+11. Admission means disposition 2, 4, or 5. Release means 1. Exclude the other
+    outcomes from that percentage instead of treating them as releases.
+12. The model uses age, sex, primary body part, diagnosis, and location. It does
+    not use Disposition, since that would give away the target.
+13. set.seed(421) makes the split and training reproducible. The 70:30 split is
+    stratified. Category mappings come from training only. Five-fold CV picks
+    depth 2. sampling="down" balances training, never testing.
+14. The single test evaluation finds 319 of 427
+    admitted cases. Sensitivity is 74.7%,
+    precision is 7.9%, and accuracy is
+    72.4%. Always predicting no gets
+    96.9% accuracy but finds no admitted cases.
+    There are 3,702 false positives. Class imbalance explains why accuracy
+    and finding admissions tell different stories.
+15. Tree node class shares refer to the downsampled training data, not calibrated
+    national admission probabilities. Model scores count testing cases without
+    survey weights. They are a course demonstration rather than clinical validation.
+16. ggplotly() adds hover interactions to the static dashboard. It does not need
+    Shiny or Posit Connect Cloud. All three outputs use the same cleaned topic.rds.
+
+REPRODUCING FROM THE ORIGINAL FILES
+The downloaded TSV files remain in Downloads. If desired, copy them into
+final_project/data/raw/ before rendering. Otherwise, the bundled unmodified
+2025 import and yearly raw soccer extracts reproduce the notebook. The raw TSV
+folder is excluded from GitHub because the files total almost 480 MB.
+The notebook runs all cleaning again. Source URLs and hashes are in source_manifest.csv.
+
+SUBMISSION
+Post the notebook, dashboard, and slides (QMD and HTML) on GitHub Pages.
+Submit the final-project link on Canvas. Check every link before submitting.

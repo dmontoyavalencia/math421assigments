@@ -1,0 +1,22 @@
+{
+  "cases": 46611,
+  "admitted_cases": 1425,
+  "estimate": 1336405.8937,
+  "average_annual": 190915.1277,
+  "male_percent": 72.7884,
+  "female_percent": 27.204,
+  "top_diagnosis": "Strain/sprain",
+  "top_diagnosis_percent": 24.3469,
+  "peak_month": "Sep",
+  "peak_month_average": 25258.3058,
+  "admission_percent": 2.6872,
+  "highest_year": 2024,
+  "highest_year_estimate": 265761.4348,
+  "leading_age_bin": 10,
+  "leading_location": "Sports/recreation place",
+  "other_product": "Floors or flooring materials",
+  "age_missing": 1,
+  "sex_missing": 5,
+  "product2_only": 604,
+  "product3_only": 30
+}

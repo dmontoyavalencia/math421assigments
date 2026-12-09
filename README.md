@@ -55,3 +55,13 @@
 [Question 9 - Combined Inputs](https://01a1f0ba-3be2-1a09-5257-18161673db71.share.connect.posit.cloud/)
 
 [Question 10 - Car Fuel Economy](https://01a1f0b7-fbcf-5faf-d5c7-80a166fbbba6.share.connect.posit.cloud/)
+
+### Final Project - Soccer and the ER
+
+[Final Project Notebook](final_project.html)
+
+[Final Project Dashboard](final_project/soccer_dashboard.html)
+
+[Final Project Presentation](final_project/soccer_slides.html)
+
+[Notebook Source](final_project.qmd) | [Dashboard Source](final_project/soccer_dashboard.qmd) | [Presentation Source](final_project/soccer_slides.qmd)
