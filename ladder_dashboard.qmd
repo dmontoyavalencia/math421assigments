@@ -1,0 +1,155 @@
+---
+title: "Ladder Injuries in U.S. Emergency Rooms, 2019-2025"
+format: dashboard
+---
+
+```{r}
+#| include: false
+library(tidyverse)
+library(plotly)
+library(knitr)
+topic <- read_rds("data/ladders.rds")
+adm   <- filter(topic, !is.na(admitted))
+
+pct_admitted <- 100 * sum(adm$Weight[adm$admitted == "yes"]) / sum(adm$Weight)
+pct_male     <- 100 * sum(topic$Weight[topic$sex %in% "Male"]) / sum(topic$Weight)
+pct_fracture <- 100 * sum(topic$Weight[topic$diagnosis == "Fracture"], na.rm = TRUE) / sum(topic$Weight)
+adm_65       <- adm |> filter(age_group == "65+")
+pct_adm_65   <- 100 * sum(adm_65$Weight[adm_65$admitted == "yes"]) / sum(adm_65$Weight)
+
+products <- read_csv("data/products.csv", col_types = cols(.default = "c"))   # the lookup file, saved next to the data
+other_products <- topic |>
+  pivot_longer(c(Product_1, Product_2, Product_3), names_to = "slot", values_to = "Product") |>
+  filter(Product != "0", !Product %in% c("618", "4077", "4078")) |>
+  left_join(products, by = "Product")
+```
+
+# {.sidebar}
+
+**Key findings**
+
+- About **`r round(sum(topic$Weight) / 7 / 1000)` thousand** ladder-related ER visits a year. Unlike most products, they **did not drop in 2020**.
+- **`r round(pct_male)`%** of the patients are men, and the median age is **`r median(topic$age, na.rm = TRUE)`**.
+- **`r round(pct_fracture)`%** of the visits are fractures, more for older patients.
+- **`r round(pct_admitted)`%** end in admission, transfer or observation, and **`r round(pct_adm_65)`%** for patients 65 and older.
+- Injuries happen at **home**, from **May to November**, while cleaning gutters, painting, trimming trees or hanging lights.
+
+---
+
+All numbers are **national estimates** (sums of the NEISS weights), not counts of cases. They are ER visits, not all ladder injuries, and not a measure of risk.
+
+**Data:** CPSC, NEISS 2019–2025. Ladder codes 618, 4077, 4078.
+
+# Overview
+
+## Row
+
+```{r}
+#| content: valuebox
+#| title: "Estimated ER visits"
+list(icon = "hospital", color = "primary",
+     value = format(round(sum(topic$Weight)), big.mark = ","))
+```
+
+```{r}
+#| content: valuebox
+#| title: "NEISS cases"
+list(icon = "clipboard-data", color = "secondary",
+     value = format(nrow(topic), big.mark = ","))
+```
+
+```{r}
+#| content: valuebox
+#| title: "Admitted or observed"
+list(icon = "heart-pulse", color = "danger",
+     value = paste0(round(pct_admitted, 1), "%"))
+```
+
+## Row
+
+```{r}
+#| title: Ladder ER visits did not drop in 2020
+p <- topic |> group_by(year) |> summarise(estimate = round(sum(Weight))) |>
+  ggplot(aes(year, estimate)) + geom_line() + geom_point() +
+  expand_limits(y = 0) + scale_x_continuous(breaks = 2019:2025) +
+  labs(x = NULL, y = "Estimated ER visits") + theme_minimal()
+ggplotly(p)
+```
+
+```{r}
+#| title: Ladder injuries peak in October and are lowest in February
+p <- topic |> group_by(month) |> summarise(estimate = round(sum(Weight) / 7)) |>
+  ggplot(aes(month, estimate)) + geom_col(fill = "steelblue") +
+  labs(x = NULL, y = "Average estimated ER visits per year") + theme_minimal()
+ggplotly(p)
+```
+
+# Who is hurt
+
+## Row
+
+```{r}
+#| title: Ladder patients are mostly middle-aged and older men
+p <- topic |> filter(!is.na(age), sex %in% c("Male", "Female")) |>
+  ggplot(aes(age, weight = Weight, fill = sex)) +
+  geom_histogram(binwidth = 5, color = "white", position = "dodge") +
+  labs(x = "Age", y = "Estimated ER visits", fill = NULL) + theme_minimal()
+ggplotly(p)
+```
+
+```{r}
+#| title: The older the patient, the more likely a ladder fall ends in the hospital
+p <- adm |> filter(!is.na(age_group), sex %in% c("Male", "Female")) |>
+  group_by(age_group, sex) |>
+  summarise(percent = round(100 * sum(Weight[admitted == "yes"]) / sum(Weight), 1), .groups = "drop") |>
+  ggplot(aes(age_group, percent, fill = sex)) + geom_col(position = "dodge") +
+  labs(x = "Age group", y = "% admitted", fill = NULL) + theme_minimal()
+ggplotly(p)
+```
+
+## Row {height=40%}
+
+```{r}
+#| title: Estimated ER visits and admission by age group
+adm |> filter(!is.na(age_group)) |> group_by(`Age group` = age_group) |>
+  summarise(Cases = n(),
+            `Estimated ER visits` = round(sum(Weight)),
+            `% admitted` = round(100 * sum(Weight[admitted == "yes"]) / sum(Weight), 1)) |>
+  kable(format.args = list(big.mark = ","))
+```
+
+# How it happens
+
+## Row
+
+```{r}
+#| title: The share of fractures grows with age
+p <- topic |> filter(!is.na(age_group), !is.na(diagnosis)) |>
+  mutate(diagnosis = fct_lump_n(diagnosis, 5, w = Weight)) |>
+  group_by(age_group, diagnosis) |> summarise(estimate = sum(Weight), .groups = "drop") |>
+  group_by(age_group) |> mutate(share = round(estimate / sum(estimate), 3)) |>
+  ggplot(aes(age_group, share, fill = diagnosis)) + geom_col() +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Age group", y = "Share of ER visits", fill = NULL) + theme_minimal()
+ggplotly(p)
+```
+
+```{r}
+#| title: Ladder falls happen while cleaning gutters, painting and trimming trees
+p <- other_products |> group_by(product = str_trunc(product, 35)) |>
+  summarise(estimate = round(sum(Weight))) |> slice_max(estimate, n = 10) |>
+  ggplot(aes(estimate, reorder(product, estimate))) + geom_col(fill = "steelblue") +
+  labs(x = "Estimated ER visits (other products involved)", y = NULL) + theme_minimal()
+ggplotly(p)
+```
+
+## Row {height=40%}
+
+```{r}
+#| title: Ladder injuries happen at home, when the place is recorded
+topic |> group_by(Location = location) |>
+  summarise(Cases = n(), `Estimated ER visits` = round(sum(Weight))) |>
+  mutate(`% of visits` = round(100 * `Estimated ER visits` / sum(`Estimated ER visits`), 1)) |>
+  arrange(desc(`Estimated ER visits`)) |>
+  kable(format.args = list(big.mark = ","))
+```
