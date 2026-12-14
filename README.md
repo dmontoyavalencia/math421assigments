@@ -58,10 +58,14 @@
 
 ### Final Project - Soccer and the ER
 
-[Final Project Notebook](final_project.html)
+[Final Project Notebook](Soccer_Final_Practice/final_project.html)
 
-[Final Project Dashboard](final_project/soccer_dashboard.html)
+[Final Project Dashboard](Soccer_Final_Practice/soccer_dashboard.html)
 
-[Final Project Presentation](final_project/soccer_slides.html)
+[Final Project Presentation](Soccer_Final_Practice/soccer_presentation.html)
 
-[Notebook Source](final_project.qmd) | [Dashboard Source](final_project/soccer_dashboard.qmd) | [Presentation Source](final_project/soccer_slides.qmd)
+[Notebook Source](Soccer_Final_Practice/final_project.qmd)
+
+[Dashboard Source](Soccer_Final_Practice/soccer_dashboard.qmd)
+
+[Presentation Source](Soccer_Final_Practice/soccer_presentation.qmd)

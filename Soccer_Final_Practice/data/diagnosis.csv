@@ -1,0 +1,31 @@
+Diagnosis,diagnosis
+41,Ingestion
+42,Aspiration
+46,"Burn, electrical"
+47,"Burn, not specified"
+48,"Burn, scald"
+49,"Burn, chemical"
+50,Amputation
+51,"Burn, thermal"
+52,Concussion
+53,Contusion/abrasion
+54,Crushing
+55,Dislocation
+56,Foreign body
+57,Fracture
+58,Hematoma
+59,Laceration
+60,Dental injury
+61,Nerve damage
+62,Internal organ injury
+63,Puncture
+64,Strain/sprain
+65,Anoxia
+66,Hemorrhage
+67,Electric shock
+68,Poisoning
+69,Submersion
+71,Other/not stated
+72,Avulsion
+73,"Burn, radiation"
+74,Dermatitis/conjunctivitis

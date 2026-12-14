@@ -1,0 +1,19 @@
+.reveal { font-family: Arial, sans-serif; font-size: 32px; color: black; }
+.reveal h1, .reveal h2 { font-family: Arial, sans-serif; color: navy; font-weight: bold; }
+.reveal h1 { font-size: 62px; }
+.reveal h2 { font-size: 38px; line-height: 1.15; margin-bottom: 24px; }
+.reveal p { line-height: 1.28; margin: 0 0 24px; }
+.reveal .slides { text-align: left; }
+.reveal #title-slide { padding-top: 120px; text-align: left; }
+.reveal #title-slide .subtitle { font-size: 34px; margin-top: 28px; }
+.reveal #title-slide .quarto-title-author-name { font-size: 28px; }
+.reveal #title-slide .date { font-size: 24px; }
+.reveal .plot-slide h2, .reveal .backup-slide h2 { margin-bottom: 4px; }
+.reveal .plot-slide p:has(img), .reveal .backup-slide p:has(img) { text-align: center; margin: 0; }
+.reveal .slide-plot { object-fit: contain; max-width: 100%; margin: 0 auto; }
+.reveal .readout { font-size: 27px; line-height: 1.25; margin-top: 8px; }
+.reveal .readout p { margin-bottom: 8px; }
+.reveal .backup-slide .readout { font-size: 22px; }
+.reveal pre { font-size: 27px; line-height: 1.3; width: 100%; box-shadow: none; margin: 20px 0 28px; }
+.reveal .demo-link { display: inline-block; font-size: 34px; margin: 0 0 8px; }
+.reveal .footer { color: gray; font-size: 14px; }

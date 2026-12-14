@@ -1,0 +1,295 @@
+---
+title: "Soccer and the ER"
+subtitle: "U.S. emergency-room visits, 2019–2025"
+author: "Daniel Montoya Valencia"
+date: "2026-12-14"
+date-format: long
+format:
+  revealjs:
+    theme: simple
+    css: soccer_presentation.css
+    width: 1280
+    height: 720
+    margin: 0.05
+    center: false
+    slide-number: c/t
+    transition: none
+    embed-resources: true
+    controls: true
+    progress: true
+    footer: "MATH 421 Final Project"
+execute:
+  enabled: false
+---
+
+
+## Why I chose soccer
+
+I chose soccer because it is my favorite sport to watch.
+
+I wanted to learn what soccer-related ER visits look like across different ages and times of year.
+
+I used NEISS records from **2019 through 2025**. My soccer dataset contains **46,611 sampled visits**.
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. The personal reason comes directly from your explanation. Soccer code 1267 includes activity, apparel, and equipment.
+
+
+**Sources**
+
+- Student’s stated reason. Practice notebook Questions 8–13 and data/topic.rds.
+:::
+
+
+## How I turned the records into estimates
+
+NEISS stands for the National Electronic Injury Surveillance System. It collects ER records from a sample of hospitals.
+
+Each row is one sampled visit. Its weight tells us how many U.S. visits it represents.
+
+I added the weights to estimate **1,336,406 U.S. soccer-related ER visits** across seven years, or about **190,915 per year**.
+
+::: {.notes}
+**Notes**
+
+- About 60 seconds. For an example, a case with weight 50 represents about 50 visits. Explain that the seven-year estimate counts visits, rather than unique people.
+
+
+**Sources**
+
+- Practice notebook Questions 5 and 13. CPSC NEISS coding manual, January 2025, About NEISS. https://www.cpsc.gov/Research--Statistics/NEISS-Injury-Data
+:::
+
+
+## Estimated visits dropped in 2020 {.plot-slide}
+
+![](plots/20_trend.png){height=460px .slide-plot fig-alt="Estimated visits dropped in 2020"}
+
+::: {.readout}
+The estimate fell in 2020 and increased in later years. The 2024 estimate was highest, with 2025 close behind. This chart does not explain what caused the changes.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. Point to 2020, then 2024 and 2025. No confidence intervals were calculated, so do not claim the two latest years are significantly different.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 20.
+- Exact saved image: Soccer_Final_Practice/plots/20_trend.png.
+:::
+
+
+## September has the highest monthly average {.plot-slide}
+
+![](plots/21_season.png){height=460px .slide-plot fig-alt="September has the highest monthly average"}
+
+::: {.readout}
+September averages about **25,258 estimated visits**. I added each month’s visits across the seven years, then divided by seven.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. Explain why the denominator is seven, rather than twelve. These are average monthly estimates for one year.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 21.
+- Exact saved image: Soccer_Final_Practice/plots/21_season.png.
+:::
+
+
+## Visits concentrate in younger age groups {.plot-slide}
+
+![](plots/22_age_sex.png){height=460px .slide-plot fig-alt="Visits concentrate in younger age groups"}
+
+::: {.readout}
+The largest five-year age interval is **10 to under 15**. Male records account for **72.8%** of estimated visits overall. Larger totals do not measure injury risk per player.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. Five-year refers to the age-bin width. The chart combines all seven calendar years. Each histogram uses case weights and excludes unknown age or sex.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 22.
+- Exact saved image: Soccer_Final_Practice/plots/22_age_sex.png.
+:::
+
+
+## The diagnosis mix differs across age groups {.plot-slide}
+
+![](plots/24_diagnosis.png){height=460px .slide-plot fig-alt="The diagnosis mix differs across age groups"}
+
+::: {.readout}
+Strains and sprains make up about **24.3%** of estimated visits overall. Each age-group bar adds to 100%, so the chart compares the types of diagnoses within each group.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. The five leading diagnoses come from weighted totals across all ages. Other/not stated is a recorded diagnosis category. Other diagnoses combines the remaining categories.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 24.
+- Exact saved image: Soccer_Final_Practice/plots/24_diagnosis.png.
+:::
+
+
+## About 2.7% end in admission or related care {.plot-slide}
+
+![](plots/25_admission.png){height=460px .slide-plot fig-alt="About 2.7% end in admission or related care"}
+
+::: {.readout}
+About **2.7%** of estimated visits with included outcomes end in admission, transfer, or observation. The 65+ group has the highest percentages, but its sample is small.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 55 seconds. Yes uses codes 2, 4, 5, and no uses code 1. Codes 6, 8, 9 are excluded from the denominator. Ages 65+ have 44 female and 89 male sampled visits.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 25.
+- Exact saved image: Soccer_Final_Practice/plots/25_admission.png.
+:::
+
+
+## Flooring leads the other recorded products {.plot-slide}
+
+![](plots/27_other_products.png){height=460px .slide-plot fig-alt="Flooring leads the other recorded products"}
+
+::: {.readout}
+Floors or flooring materials have the largest estimate among other recorded products. One visit can include several products, so these bars can overlap. Recorded involvement does not prove a product caused the injury.
+:::
+
+::: {.notes}
+**Notes**
+
+- About 40 seconds. pivot_longer reshapes three slots into rows. distinct(year, case ID, product) prevents counting the same product twice within a visit.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 27.
+- Exact saved image: Soccer_Final_Practice/plots/27_other_products.png.
+:::
+
+
+## Explore the dashboard
+
+[Open my soccer dashboard](soccer_dashboard.html){target="_blank" .demo-link}
+
+The Overview page shows **1,336,406 estimated visits**, **46,611 sampled visits**, and the **2.7% admission share**.
+
+I can hover over the charts to see values. The other pages compare ages and diagnoses, then outcomes and locations.
+
+::: {.notes}
+**Notes**
+
+- About 60 seconds for the live demo. Open Overview, hover over one trend point, visit Who visits, and show Outcomes and locations. Return to these slides afterward. The dashboard is static with browser interactions, rather than Shiny inputs.
+
+
+**Sources**
+
+- Soccer_Final_Practice/soccer_dashboard.qmd and its supporting R scripts. It reads the same data/topic.rds as the practice analysis.
+:::
+
+
+## A data-selection challenge
+
+Soccer can appear in any of the three product columns.
+
+```r
+filter(Product_1 %in% codes |
+       Product_2 %in% codes |
+       Product_3 %in% codes)
+```
+
+Checking only the first column would miss **634 sampled visits**. I used OR conditions to check all three slots while keeping each visit once.
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. This explains a selection challenge without claiming an error you did not make. The vertical bar means OR. The filter itself does not duplicate a qualifying row.
+
+
+**Sources**
+
+- Practice notebook Questions 8–10. Independent check of data/topic.rds: 634 records have soccer outside Product_1 only.
+:::
+
+
+## What I learned
+
+Soccer-related ER visits concentrate in younger age groups, and September has the highest monthly average.
+
+The data describe visits that reached an ER. They do not include every soccer injury or how many people played.
+
+Missing information and small groups limit some comparisons. These results show patterns without establishing what caused them.
+
+::: {.notes}
+**Notes**
+
+- About 45 seconds. Finish the main talk here and invite questions. The two following slides are backup charts. Main talk target is roughly 9–10 minutes including the demo.
+
+
+**Sources**
+
+- Practice notebook Questions 13–27. NEISS sampled-visit coverage and absence of a participation denominator.
+:::
+
+
+## Backup: body parts within age groups {.backup-slide}
+
+![](plots/23_body_heatmap.png){height=520px .slide-plot fig-alt="Backup: body parts within age groups"}
+
+::: {.readout}
+Each age column adds to 100%. Darker cells show a larger share within that age group.
+:::
+
+::: {.notes}
+**Notes**
+
+- Use only if asked. Unknown age is excluded, while unrecorded body part remains visible. Blank cells indicate no observed combination.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 23.
+- Exact saved image: Soccer_Final_Practice/plots/23_body_heatmap.png.
+:::
+
+
+## Backup: recorded locations by sex {.backup-slide}
+
+![](plots/26_location.png){height=520px .slide-plot fig-alt="Backup: recorded locations by sex"}
+
+::: {.readout}
+Sports/recreation place is the largest recorded category in both panels. Unknown locations remain visible.
+:::
+
+::: {.notes}
+**Notes**
+
+- Use only if asked. Both panels use the same numerical scale. These are seven-year weighted totals, rather than rates per player.
+
+
+**Sources**
+
+- CPSC NEISS, 2019–2025. Practice notebook final_project.qmd. Question 26.
+- Exact saved image: Soccer_Final_Practice/plots/26_location.png.
+:::

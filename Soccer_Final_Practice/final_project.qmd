@@ -1,0 +1,1195 @@
+---
+title: "Soccer-Related ER Visits"
+author: "Daniel Montoya Valencia"
+format:
+  html:
+    toc: true
+execute:
+  echo: true
+---
+
+## Introduction
+
+This project examines soccer-related emergency-room visits in the United States from 2019 through 2025 using NEISS data.
+
+## Setup
+
+```{r}
+#| label: setup
+
+library(tidyverse)
+library(lubridate)
+```
+
+```{r}
+#| label: create-folders
+
+dir.create("data", showWarnings = FALSE)
+dir.create("plots", showWarnings = FALSE)
+```
+
+Question 1: Import the 2025 data
+
+```{r}
+df <- read_tsv(
+  "data/neiss2025.tsv",
+  col_types = cols(.default = "c"),
+  quote = "",
+  show_col_types = FALSE,
+  progress = FALSE
+)
+
+df <- df %>%
+  rename_with(~ str_remove_all(.x, '"'))
+
+dim(df)
+```
+
+```{r}
+#| label: clean-dates-and-weights
+
+
+df <- df %>%
+  mutate(
+    Weight = as.numeric(Weight),
+    date = mdy(Treatment_Date, quiet = TRUE),
+    month = month(date, label = TRUE),
+    weekday = wday(date, label = TRUE)
+  )
+
+broken_rows <- df %>%
+  filter(is.na(date) | is.na(Weight))
+
+nrow(broken_rows)
+
+broken_rows %>%
+  select(Treatment_Date, date, Weight)
+```
+
+```{r}
+#| label: remove-invalid-rows
+
+rows_before <- nrow(df)
+
+df <- df %>%
+  filter(!is.na(date), !is.na(Weight))
+
+tibble(
+  rows_before = rows_before,
+  rows_removed = rows_before - nrow(df),
+  rows_after = nrow(df)
+)
+```
+
+Question 2: Convert ages and create age groups
+
+```{r}
+#| label: clean-ages
+
+df <- df %>%
+  mutate(
+    Age = as.numeric(Age),
+
+    age = case_when(
+      Age == 0 ~ NA_real_,
+      Age > 200 ~ (Age - 200) / 12,
+      TRUE ~ Age
+    ),
+
+    age_group = cut(
+      age,
+      breaks = c(-Inf, 4, 14, 24, 44, 64, Inf),
+      labels = c("0-4", "5-14", "15-24",
+                 "25-44", "45-64", "65+")
+    )
+  )
+
+df %>%
+  select(Age, age, age_group) %>%
+  head(10)
+
+df %>%
+  count(age_group, .drop = FALSE)
+
+sum(is.na(df$age))
+```
+
+Question 3: attaching readable labels to the category codes
+
+```{r}
+#| label: import-lookups
+
+sex_lab <- read_csv(
+  "data/sex.csv",
+  col_types = cols(.default = "c")
+)
+
+body_lab <- read_csv(
+  "data/body_part.csv",
+  col_types = cols(.default = "c")
+)
+
+diagnosis_lab <- read_csv(
+  "data/diagnosis.csv",
+  col_types = cols(.default = "c")
+)
+
+disposition_lab <- read_csv(
+  "data/disposition.csv",
+  col_types = cols(.default = "c")
+)
+
+location_lab <- read_csv(
+  "data/location.csv",
+  col_types = cols(.default = "c")
+)
+
+products <- read_csv(
+  "data/products.csv",
+  col_types = cols(.default = "c")
+)
+```
+
+```{r}
+#| label: join-labels
+
+rows_before_join <- nrow(df)
+
+df <- df %>%
+  left_join(sex_lab, by = "Sex") %>%
+  left_join(body_lab, by = "Body_Part") %>%
+  left_join(diagnosis_lab, by = "Diagnosis") %>%
+  left_join(disposition_lab, by = "Disposition") %>%
+  left_join(location_lab, by = "Location")
+
+tibble(
+  rows_before = rows_before_join,
+  rows_after = nrow(df)
+)
+
+df %>%
+  select(Sex, sex, Body_Part, body_part, Diagnosis, diagnosis) %>%
+  head(10)
+```
+
+Question 4: recognizing missing values
+
+```{r}
+#| label: clean-missing-values
+
+df <- df %>%
+  mutate(
+    sex = na_if(sex, "Not recorded"),
+    Race = na_if(Race, "0"),
+    location = na_if(location, "Not recorded"),
+    disposition = na_if(disposition, "Not recorded"),
+    body_part = na_if(body_part, "Not recorded")
+  )
+
+tibble(
+  variable = c(
+    "age", "sex", "Race",
+    "location", "disposition", "body_part"
+  ),
+
+  missing_cases = c(
+    sum(is.na(df$age)),
+    sum(is.na(df$sex)),
+    sum(is.na(df$Race)),
+    sum(is.na(df$location)),
+    sum(is.na(df$disposition)),
+    sum(is.na(df$body_part))
+  )
+)
+```
+
+Question 5: Estimate national ER visits in 2025
+
+```{r}
+#| label: national-estimate-2025
+
+national_2025 <- sum(df$Weight)
+
+tibble(
+  sampled_visits = nrow(df),
+  estimated_us_visits = national_2025
+)
+```
+
+Question 6: Find the busiest month in 2025
+
+```{r}
+#| label: monthly-estimates-2025
+
+month_2025 <- df %>%
+  group_by(month) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(estimated_visits))
+
+month_2025
+```
+
+Question 7: Products recorded per visit
+
+```{r}
+#| label: products-per-visit
+
+df <- df %>%
+  mutate(
+    n_products =
+      (replace_na(Product_1, "0") != "0") +
+      (replace_na(Product_2, "0") != "0") +
+      (replace_na(Product_3, "0") != "0")
+  )
+
+products_per_visit <- df %>%
+  group_by(n_products) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    observed_percent =
+      100 * sampled_visits / sum(sampled_visits),
+
+    estimated_percent =
+      100 * estimated_visits / sum(estimated_visits)
+  )
+
+products_per_visit
+```
+
+Part 2: Soccer-related ER visits, 2019-2025
+
+Question 8: Find the soccer product code
+
+```{r}
+#| label: find-soccer-code
+
+soccer_codes <- products %>%
+  filter(
+    str_detect(
+      str_to_lower(product),
+      "soccer"
+    )
+  )
+
+soccer_codes
+
+codes <- soccer_codes$Product
+
+codes
+```
+
+Question 9: Select soccer visits and combine years
+
+```{r}
+#| label: soccer-2025-preview
+
+soccer_2025 <- df %>%
+  filter(
+    Product_1 %in% codes |
+    Product_2 %in% codes |
+    Product_3 %in% codes
+  )
+
+nrow(soccer_2025)
+
+soccer_2025 %>%
+  select(Product_1, Product_2, Product_3) %>%
+  head(10)
+```
+
+```{r}
+#| label: check-yearly-files
+
+years <- 2019:2025
+
+year_files <- file.path(
+  "data",
+  paste0("neiss", years, ".tsv")
+)
+
+tibble(
+  year = years,
+  file = year_files,
+  available = file.exists(year_files)
+)
+```
+
+```{r}
+#| label: define-soccer-import
+
+read_soccer_year <- function(yr) {
+
+  filename <- file.path(
+    "data",
+    paste0("neiss", yr, ".tsv")
+  )
+
+  one_year <- read_tsv(
+    filename,
+    col_types = cols(.default = "c"),
+    quote = "",
+    show_col_types = FALSE,
+    progress = FALSE
+  ) %>%
+    rename_with(~ str_remove_all(.x, '"'))
+
+  one_year %>%
+    filter(
+      Product_1 %in% codes |
+      Product_2 %in% codes |
+      Product_3 %in% codes
+    )
+}
+```
+
+```{r}
+#| label: combine-soccer-years
+
+year_data <- list()
+
+for (yr in years) {
+  year_data[[as.character(yr)]] <- read_soccer_year(yr)
+}
+
+topic_raw <- bind_rows(
+  year_data,
+  .id = "file_year"
+) %>%
+  mutate(file_year = as.integer(file_year))
+
+topic_raw %>%
+  count(file_year)
+
+nrow(topic_raw)
+```
+
+Question 10: Clean the combine data
+
+```{r}
+#| label: clean-soccer-dates-and-ages
+
+topic <- topic_raw %>%
+  mutate(
+    Weight = as.numeric(Weight),
+    Age = as.numeric(Age),
+
+    date = mdy(Treatment_Date, quiet = TRUE),
+    year = year(date),
+    month = month(date, label = TRUE),
+    weekday = wday(date, label = TRUE),
+
+    age = case_when(
+      Age == 0 ~ NA_real_,
+      Age > 200 ~ (Age - 200) / 12,
+      TRUE ~ Age
+    ),
+
+    age_group = cut(
+      age,
+      breaks = c(-Inf, 4, 14, 24, 44, 64, Inf),
+      labels = c(
+        "0-4", "5-14", "15-24",
+        "25-44", "45-64", "65+"
+      )
+    )
+  )
+
+tibble(
+  soccer_records = nrow(topic),
+  missing_dates = sum(is.na(topic$date)),
+  missing_weights = sum(is.na(topic$Weight)),
+  missing_ages = sum(is.na(topic$age)),
+  year_mismatches = sum(
+    topic$year != topic$file_year,
+    na.rm = TRUE
+  )
+)
+```
+
+```{r}
+#| label: label-soccer-and-define-admission
+
+rows_before_labels <- nrow(topic)
+
+topic <- topic %>%
+  left_join(sex_lab, by = "Sex") %>%
+  left_join(body_lab, by = "Body_Part") %>%
+  left_join(diagnosis_lab, by = "Diagnosis") %>%
+  left_join(disposition_lab, by = "Disposition") %>%
+  left_join(location_lab, by = "Location") %>%
+  mutate(
+    sex = na_if(sex, "Not recorded"),
+    Race = na_if(Race, "0"),
+    location = na_if(location, "Not recorded"),
+    disposition = na_if(disposition, "Not recorded"),
+    body_part = na_if(body_part, "Not recorded"),
+
+    admitted = case_when(
+      Disposition %in% c("2", "4", "5") ~ "yes",
+      Disposition == "1" ~ "no",
+      TRUE ~ NA_character_
+    )
+  )
+
+stopifnot(nrow(topic) == rows_before_labels)
+
+topic %>%
+  count(admitted)
+```
+
+Question 11: Check the minimum number of admission cases
+
+```{r}
+#| label: check-admission-minimum
+
+admitted_cases <- sum(
+  topic$admitted == "yes",
+  na.rm = TRUE
+)
+
+tibble(
+  admitted_cases = admitted_cases,
+  required_minimum = 200,
+  meets_requirement = admitted_cases >= 200
+)
+```
+
+Question 12: Save the cleaned soccer data
+
+```{r}
+#| label: save-cleaned-soccer
+
+write_rds(
+  topic,
+  "data/topic.rds",
+  compress = "xz"
+)
+
+file.exists("data/topic.rds")
+```
+
+Question 13: estimated soccer-related ER visists by year
+
+```{r}
+#| label: annual-soccer-estimates
+
+annual_summary <- topic %>%
+  group_by(year) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  arrange(year)
+
+annual_summary
+
+total_estimate <- sum(topic$Weight)
+
+average_annual_estimate <- total_estimate / 7
+
+tibble(
+  total_estimated_visits = total_estimate,
+  average_estimated_visits_per_year = average_annual_estimate
+)
+```
+
+Question 14: Estimated visits by recorded sex
+
+```{r}
+#| label: soccer-sex-summary
+
+sex_summary <- topic %>%
+  group_by(sex) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  ) %>%
+  arrange(desc(estimated_visits))
+
+sex_summary
+```
+
+Question 15: find the five most common primary diagnoses
+
+```{r}
+#| label: soccer-diagnosis-summary
+
+diagnosis_summary <- topic %>%
+  group_by(diagnosis) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  ) %>%
+  arrange(desc(estimated_visits))
+
+top_diagnoses <- diagnosis_summary %>%
+  slice_head(n = 5)
+
+top_diagnoses
+```
+
+Question 16: calculate where the soccer-related visits occured
+
+```{r}
+#| label: soccer-location-summary
+
+location_summary <- topic %>%
+  group_by(location) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  ) %>%
+  arrange(desc(estimated_visits))
+
+location_summary
+```
+
+Question 17: find the month with the highest average estimated soccer-related visits
+
+```{r}
+#| label: soccer-monthly-averages
+
+month_summary <- topic %>%
+  group_by(month) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    average_per_year = sum(Weight) / 7,
+    .groups = "drop"
+  )
+
+month_summary
+
+peak_month <- month_summary %>%
+  slice_max(
+    average_per_year,
+    n = 1,
+    with_ties = FALSE
+  )
+
+peak_month
+```
+
+Question 18: calculate the percentafe ending in admission, transfer, or observation
+
+```{r}
+#| label: soccer-admission-percentage
+
+admission_df <- topic %>%
+  filter(!is.na(admitted))
+
+admission_summary <- admission_df %>%
+  group_by(admitted) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  )
+
+admission_summary
+
+admission_percent <- admission_summary %>%
+  filter(admitted == "yes") %>%
+  pull(percent)
+
+admission_percent
+```
+
+Question 19: Summary of findings
+
+I looked at soccer-related ER visits in the United States from 2019 to 2025. The data show an estimated 1,336,406 visits over the seven years, or about 190,915 visits per year. About 72.8% of the estimated visits were male patients, and 27.2% were female patients. Strains and sprains were the most common primary diagnosis, making up about 24.3% of estimated visits. September had the highest monthly average, with about 25,258 estimated visits. Among visits with an included outcome, about 2.7% ended in admission, transfer, or observation. These results show patterns in ER visits, but they do not tell us the chance of getting injured while playing soccer because we do not know how many people played or how much time they spent playing.
+
+Question 20: Estimated soccer-related ER visits by year
+
+```{r}
+#| label: plot-yearly-trend
+#| fig-width: 10
+#| fig-height: 6
+
+highest_year <- annual_summary %>%
+  slice_max(
+    estimated_visits,
+    n = 1,
+    with_ties = FALSE
+  )
+
+p20 <- ggplot(
+  annual_summary,
+  aes(x = year, y = estimated_visits)
+) +
+  geom_line(color = "blue", linewidth = 1) +
+  geom_point(color = "blue", size = 3) +
+  scale_x_continuous(breaks = 2019:2025) +
+  scale_y_continuous(
+    labels = scales::label_comma(),
+    limits = c(0, NA)
+  ) +
+  labs(
+    title = paste(
+      highest_year$year,
+      "has the highest estimated soccer ER visits"
+    ),
+    x = "Year",
+    y = "Estimated U.S. ER visits",
+    caption = "Source: CPSC NEISS, 2019–2025. Weighted estimates; soccer code 1267."
+  ) +
+  theme_minimal(base_size = 12)
+
+p20
+
+ggsave(
+  "plots/20_trend.png",
+  plot = p20,
+  width = 10,
+  height = 6,
+  dpi = 150
+)
+```
+
+Question 21: average estimated soccer-related ER visits by month
+
+```{r}
+#| label: plot-monthly-pattern
+#| fig-width: 10
+#| fig-height: 6
+
+p21 <- ggplot(
+  month_summary,
+  aes(x = month, y = average_per_year)
+) +
+  geom_col(fill = "red", width = 0.75) +
+  scale_y_continuous(
+    labels = scales::label_comma(),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = paste(
+      as.character(peak_month$month),
+      "has the highest average soccer ER visits"
+    ),
+    x = "Month",
+    y = "Average estimated ER visits per year",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025.",
+      "Weighted monthly totals divided by seven years."
+    )
+  ) +
+  theme_minimal(base_size = 12)
+
+p21
+
+ggsave(
+  "plots/21_season.png",
+  plot = p21,
+  width = 10,
+  height = 6,
+  dpi = 150
+)
+```
+
+Question 22: age distribution by recorded sex
+
+```{r}
+#| label: plot-age-by-sex
+#| fig-width: 10
+#| fig-height: 7
+
+age_sex <- topic %>%
+  filter(
+    !is.na(age),
+    sex %in% c("Male", "Female")
+  )
+
+p22 <- ggplot(
+  age_sex,
+  aes(x = age, weight = Weight, fill = sex)
+) +
+  geom_histogram(
+    binwidth = 5,
+    boundary = 0,
+    closed = "left",
+    color = "white"
+  ) +
+  facet_wrap(~ sex, ncol = 1) +
+  scale_fill_manual(
+    values = c(
+      "Male" = "blue",
+      "Female" = "hotpink"
+    )
+  ) +
+  scale_x_continuous(breaks = seq(0, 100, 10)) +
+  scale_y_continuous(labels = scales::label_comma()) +
+  labs(
+    title = "Soccer-related ER visits concentrate in younger age groups",
+    x = "Age in years",
+    y = "Estimated U.S. ER visits",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted totals.",
+      "Known age and Male/Female records only."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "none")
+
+p22
+
+ggsave(
+  "plots/22_age_sex.png",
+  plot = p22,
+  width = 10,
+  height = 7,
+  dpi = 150
+)
+```
+
+Question 23: compare injured body parts across age groups
+
+```{r}
+#| label: prepare-body-heatmap
+
+body_heat <- topic %>%
+  filter(!is.na(age_group)) %>%
+  mutate(
+    body_display = replace_na(body_part, "Not recorded")
+  ) %>%
+  group_by(age_group, body_display) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  group_by(age_group) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  ) %>%
+  ungroup()
+
+body_heat %>%
+  group_by(age_group) %>%
+  summarise(
+    total_percent = sum(percent),
+    .groups = "drop"
+  )
+
+youngest_body <- body_heat %>%
+  filter(age_group == "0-4") %>%
+  slice_max(percent, n = 1, with_ties = FALSE)
+
+youngest_body
+```
+
+```{r}
+#| label: body-part-heatmap
+#| fig-width: 10
+#| fig-height: 9
+
+body_heat <- topic %>%
+  filter(!is.na(age_group)) %>%
+  mutate(
+    body_display = replace_na(body_part, "Not recorded")
+  ) %>%
+  group_by(age_group, body_display) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  group_by(age_group) %>%
+  mutate(
+    percent = 100 * estimated_visits / sum(estimated_visits)
+  ) %>%
+  ungroup()
+
+body_heat %>%
+  group_by(age_group) %>%
+  summarise(
+    total_percent = sum(percent),
+    .groups = "drop"
+  )
+
+youngest_body <- body_heat %>%
+  filter(age_group == "0-4") %>%
+  slice_max(percent, n = 1, with_ties = FALSE)
+
+p23 <- ggplot(
+  body_heat,
+  aes(
+    x = age_group,
+    y = body_display,
+    fill = percent
+  )
+) +
+  geom_tile(color = "white", linewidth = 0.3) +
+  scale_fill_gradient(
+    low = "lightblue",
+    high = "darkblue",
+    labels = function(x) paste0(x, "%")
+  ) +
+  scale_y_discrete(
+    labels = function(x) str_wrap(x, width = 22)
+  ) +
+  labs(
+    title = paste(
+      youngest_body$body_display,
+      "has the largest body-part share for ages 0–4"
+    ),
+    x = "Age group in years",
+    y = "Primary body part",
+    fill = "Within age group",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted percentages.",
+      "\nKnown age groups only. Each age column sums to 100%."
+    )
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(panel.grid = element_blank())
+
+p23
+
+ggsave(
+  "plots/23_body_heatmap.png",
+  plot = p23,
+  width = 10,
+  height = 9,
+  dpi = 150
+)
+```
+
+question 24: Compare the diagnoses mix across age groups
+
+```{r}
+#| label: plot-diagnosis-by-age
+#| fig-width: 10
+#| fig-height: 7
+
+diagnosis_age <- topic %>%
+  mutate(
+    diagnosis_group = case_when(
+      diagnosis %in% top_diagnoses$diagnosis ~ diagnosis,
+      TRUE ~ "Other diagnoses"
+    )
+  ) %>%
+  filter(!is.na(age_group)) %>%
+  group_by(age_group, diagnosis_group) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  )
+
+p24 <- ggplot(
+  diagnosis_age,
+  aes(
+    x = age_group,
+    y = estimated_visits,
+    fill = diagnosis_group
+  )
+) +
+  geom_col(position = "fill", width = 0.75) +
+  scale_y_continuous(
+    labels = scales::label_percent()
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Strain/sprain" = "blue",
+      "Other/not stated" = "pink",
+      "Fracture" = "orange",
+      "Contusion/abrasion" = "lightgreen",
+      "Internal organ injury" = "purple",
+      "Other diagnoses" = "gray"
+    )
+  ) +
+  labs(
+    title = "Strain/sprain leads overall; diagnosis mix varies by age",
+    x = "Age group in years",
+    y = "Share of estimated ER visits",
+    fill = "Primary diagnosis",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted estimates.",
+      "\nTop five diagnoses selected across all ages. Known age groups only."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom") +
+  guides(
+    fill = guide_legend(nrow = 3, byrow = TRUE)
+  )
+
+p24
+
+ggsave(
+  "plots/24_diagnosis.png",
+  plot = p24,
+  width = 10,
+  height = 7,
+  dpi = 150
+)
+```
+
+Question 25:
+
+admission percentage by age group and recorded sex
+
+```{r}
+#| label: plot-admission-by-age-sex
+#| fig-width: 10
+#| fig-height: 7
+
+admission_age_sex <- admission_df %>%
+  filter(
+    !is.na(age_group),
+    sex %in% c("Male", "Female")
+  ) %>%
+  group_by(age_group, sex) %>%
+  summarise(
+    sampled_visits = n(),
+    admitted_cases = sum(admitted == "yes"),
+    estimated_visits = sum(Weight),
+
+    admission_percent =
+      100 * sum(Weight[admitted == "yes"]) / sum(Weight),
+
+    .groups = "drop"
+  )
+
+admission_age_sex
+
+p25 <- ggplot(
+  admission_age_sex,
+  aes(
+    x = age_group,
+    y = admission_percent,
+    fill = sex
+  )
+) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Male" = "blue",
+      "Female" = "pink"
+    )
+  ) +
+  scale_y_continuous(
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "The 65+ age group has the highest admission shares",
+    x = "Age group in years",
+    y = "Estimated visits admitted (%)",
+    fill = "Recorded sex",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted percentages.",
+      "\nAdmission includes transfer and observation. Included outcomes only.",
+      "\nKnown age and Male/Female records. Small groups are imprecise."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom")
+
+p25
+
+ggsave(
+  "plots/25_admission.png",
+  plot = p25,
+  width = 10,
+  height = 7,
+  dpi = 150
+)
+```
+
+Question 26: Injury location by recorded sex
+
+```{r}
+#| label: plot-location-by-sex
+#| fig-width: 10
+#| fig-height: 9
+
+location_sex <- topic %>%
+  filter(sex %in% c("Male", "Female")) %>%
+  mutate(
+    location_display = replace_na(location, "Not recorded")
+  ) %>%
+  group_by(sex, location_display) %>%
+  summarise(
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  )
+
+location_order <- location_sex %>%
+  group_by(location_display) %>%
+  summarise(
+    total = sum(estimated_visits),
+    .groups = "drop"
+  ) %>%
+  arrange(total) %>%
+  pull(location_display)
+
+location_sex <- location_sex %>%
+  mutate(
+    location_display = factor(
+      location_display,
+      levels = location_order
+    )
+  )
+
+p26 <- ggplot(
+  location_sex,
+  aes(
+    x = location_display,
+    y = estimated_visits,
+    fill = sex
+  )
+) +
+  geom_col() +
+  coord_flip() +
+  facet_wrap(~ sex, ncol = 1) +
+  scale_fill_manual(
+    values = c(
+      "Male" = "blue",
+      "Female" = "pink"
+    )
+  ) +
+  scale_y_continuous(labels = scales::label_comma()) +
+  scale_x_discrete(
+    labels = function(x) str_wrap(x, width = 24)
+  ) +
+  labs(
+    title = "Sports/recreation places have the largest recorded totals",
+    x = "Location",
+    y = "Estimated U.S. ER visits",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted totals.",
+      "\nMale/Female records only. Unrecorded locations remain visible."
+    )
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "none")
+
+p26
+
+ggsave(
+  "plots/26_location.png",
+  plot = p26,
+  width = 10,
+  height = 9,
+  dpi = 150
+)
+```
+
+Question 27: Other producrs involved in soccer-related visits
+
+```{r}
+#| label: plot-other-products
+#| fig-width: 10
+#| fig-height: 8
+
+topic_long <- topic %>%
+  pivot_longer(
+    cols = c(Product_1, Product_2, Product_3),
+    names_to = "slot",
+    values_to = "Product"
+  ) %>%
+  filter(
+    !is.na(Product),
+    Product != "0",
+    !Product %in% codes
+  ) %>%
+  distinct(
+    year,
+    CPSC_Case_Number,
+    Product,
+    .keep_all = TRUE
+  ) %>%
+  left_join(products, by = "Product") %>%
+  mutate(
+    product = coalesce(
+      product,
+      paste0("Unmapped code ", Product)
+    )
+  )
+
+other_products <- topic_long %>%
+  group_by(Product, product) %>%
+  summarise(
+    sampled_visits = n(),
+    estimated_visits = sum(Weight),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(estimated_visits)) %>%
+  slice_head(n = 10)
+
+other_products
+
+other_product_labels <- other_products %>%
+  mutate(
+    short_label = case_when(
+      str_detect(product, "^Exercise") ~ "Exercise without equipment",
+      str_detect(product, "^Ceilings and walls") ~ "Interior ceilings and walls",
+      str_detect(product, "^Poles") ~ "Other poles",
+      str_detect(product, "^Basketball") ~ "Basketball",
+      str_detect(product, "^Football") ~ "Football",
+      str_detect(product, "^Stairs") ~ "Stairs or steps",
+      TRUE ~ product
+    )
+  )
+
+p27 <- ggplot(
+  other_product_labels,
+  aes(
+    x = reorder(short_label, estimated_visits),
+    y = estimated_visits
+  )
+) +
+  geom_col(fill = "green") +
+  coord_flip() +
+  scale_x_discrete(
+    labels = function(x) str_wrap(x, width = 30)
+  ) +
+  scale_y_continuous(
+    labels = scales::label_comma()
+  ) +
+  labs(
+    title = "Floors or flooring materials lead the other recorded products",
+    x = "Other product",
+    y = "Estimated soccer-related ER visits involving the product",
+    caption = paste(
+      "Source: CPSC NEISS, 2019–2025. Weighted totals.",
+      "\nEach product is counted once per visit. A visit can involve several products.",
+      "\nSome labels are shortened; full names appear in the table."
+    )
+  ) +
+  theme_minimal(base_size = 12)
+
+p27
+
+ggsave(
+  "plots/27_other_products.png",
+  plot = p27,
+  width = 10,
+  height = 8,
+  dpi = 150
+)
+```

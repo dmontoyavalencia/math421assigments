@@ -4,3 +4,9 @@
 /final_project/*_cache/
 /final_project/*_files/
 /final_project_files/
+/Soccer_Final_Practice/data/*.tsv
+/Soccer_Final_Practice/.Rproj.user/
+/Soccer_Final_Practice/.Rhistory
+/Soccer_Final_Practice/.RData
+/Soccer_Final_Practice/.quarto/
+/Soccer_Final_Practice/*_cache/
